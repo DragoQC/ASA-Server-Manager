@@ -1,0 +1,10 @@
+namespace server_controller.Constants;
+
+public static class RemoteManagerConstants
+{
+    public const string BasePath = "api/admin/server";
+    public const string StartPath = BasePath + "/start";
+    public const string StopPath = BasePath + "/stop";
+    public const string RestartPath = BasePath + "/restart";
+    public const string InstallAllPath = BasePath + "/install-all";
+}

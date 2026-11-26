@@ -1,0 +1,33 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error</PageTitle>
+
+<PageLayout>
+    <p class="text-[0.7rem] uppercase tracking-[0.35em] text-app-100/80">Server Node API</p>
+    <h1 class="mt-3 text-3xl font-semibold">Error</h1>
+    <h2 class="mt-2 text-lg text-app-100/90">An error occurred while processing your request.</h2>
+
+    <p class="mt-6 max-w-2xl text-sm leading-7 text-neutral-300">
+        Reload the page or check the app logs if this keeps happening.
+    </p>
+
+    @if (ShowRequestId)
+    {
+        <p class="mt-4 text-sm text-app-100/90">
+            <strong>Request ID:</strong>
+            <code class="rounded bg-black/20 px-2 py-1 text-app-50">@RequestId</code>
+        </p>
+    }
+</PageLayout>
+
+@code{
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

@@ -1,0 +1,22 @@
+using System.Text.Json.Serialization;
+
+namespace server_controller.Models.Servers;
+
+public sealed record RemoteServerInfoResponse(
+    bool Success,
+    string ServerName,
+    string MapName,
+    int MaxPlayers,
+    int? CpuCount,
+    int? GamePort,
+    DateTimeOffset CheckedAtUtc,
+    bool IsPasswordProtected = false,
+    string? ServerPassword = null,
+    [property: JsonPropertyName("modIds")] List<string>? ModIds = null,
+    string? TotalRam = null,
+    string? RamUsage = null,
+    string? RamUsed = null,
+    string? CpuUsage = null,
+    string? DiskTotal = null,
+    string? DiskUsage = null,
+    string? DiskUsed = null);

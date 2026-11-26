@@ -1,0 +1,854 @@
+@page "/admin/settings"
+@implements IDisposable
+@inject AuthService AuthService
+@inject BackupService BackupService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Settings</PageTitle>
+
+<PageLayout>
+    <div class="space-y-8">
+        <div class="flex flex-wrap items-center gap-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.45em] text-cyan-300">Settings</p>
+            <StatusTag Text="Account" />
+        </div>
+
+        <div>
+            <h1 class="text-4xl font-semibold tracking-tight text-white md:text-5xl">Settings</h1>
+            <p class="mt-4 max-w-3xl text-base leading-7 text-neutral-300 md:text-lg">
+                Update account and remote access settings for this manager panel.
+            </p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <div class="rounded-2xl border border-cyan-300/20 bg-cyan-400/10 px-5 py-4 text-sm text-cyan-100">
+                @_message
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="rounded-2xl border border-red-300/20 bg-red-400/10 px-5 py-4 text-sm text-red-100">
+                @_error
+            </div>
+        }
+
+        <div class="max-w-2xl rounded-[1.6rem] border border-white/10 bg-black/30 p-6 shadow-[0_0_30px_rgba(0,255,255,0.08)] backdrop-blur-md">
+            <div class="space-y-6">
+                <div class="flex flex-wrap items-center gap-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.45em] text-cyan-300">Account</p>
+                    <StatusTag Text="Password" />
+                </div>
+
+                <div>
+                    <h2 class="text-2xl font-semibold text-white">Reset password</h2>
+                    <p class="mt-3 text-sm leading-6 text-neutral-300">
+                        Open the password reset page when you want to change the admin password.
+                    </p>
+                </div>
+
+                <button type="button"
+                        @onclick="OpenResetPasswordPage"
+                        class="inline-flex rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25">
+                    Open reset password
+                </button>
+            </div>
+        </div>
+
+        <div class="max-w-2xl rounded-[1.6rem] border border-white/10 bg-black/30 p-6 shadow-[0_0_30px_rgba(0,255,255,0.08)] backdrop-blur-md">
+            <div class="space-y-6">
+                <div class="flex flex-wrap items-center gap-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.45em] text-cyan-300">Remote API</p>
+                    <StatusTag Text="Keys" />
+                </div>
+
+                <div>
+                    <h2 class="text-2xl font-semibold text-white">API keys</h2>
+                    <p class="mt-3 text-sm leading-6 text-neutral-300">
+                        Manage the app API key used for admin calls and the control API key received from VPN invitation flow.
+                    </p>
+                </div>
+
+                <TextField Label="App API key"
+                           @bind-Value="_appApiKey"
+                           Hint="You can paste your own key or generate a new one for this app."
+                           autocomplete="off" />
+
+                <div class="flex flex-wrap gap-3">
+                    <button type="button"
+                            @onclick="GenerateAppApiKey"
+                            class="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-neutral-200 transition hover:bg-white/10">
+                        Generate key
+                    </button>
+
+                    <button type="button"
+                            @onclick="SaveAppApiKeyAsync"
+                            class="inline-flex rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25">
+                        Save API key
+                    </button>
+                </div>
+
+                <div class="rounded-[1.4rem] border border-white/10 bg-white/5 p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <p class="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Stored keys</p>
+                        <StatusTag Text="@($"{_apiKeys.Count} keys")" />
+                    </div>
+
+                    @if (_apiKeys.Count == 0)
+                    {
+                        <p class="mt-4 text-sm leading-6 text-neutral-300">No API keys stored yet.</p>
+                    }
+                    else
+                    {
+                        <div class="mt-4 space-y-3">
+                            @foreach (StoredApiKey apiKey in _apiKeys)
+                            {
+                                <div class="rounded-[1.2rem] border border-white/10 bg-black/20 p-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-3">
+                                        <div class="flex flex-wrap items-center gap-3">
+                                            <StatusTag Text="@apiKey.Type" />
+                                            <p class="text-xs uppercase tracking-[0.24em] text-neutral-400">Updated @apiKey.ModifiedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
+                                        </div>
+
+                                        @if (string.Equals(apiKey.Type, ApiKeyTypeConstants.Control, StringComparison.Ordinal))
+                                        {
+                                            <button type="button"
+                                                    @onclick="() => DeleteApiKeyAsync(apiKey.Type)"
+                                                    class="inline-flex rounded-full border border-red-300/20 bg-red-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-red-100 transition hover:bg-red-400/20">
+                                                Delete
+                                            </button>
+                                        }
+                                    </div>
+
+                                    <textarea value="@apiKey.ApiKey"
+                                              readonly
+                                              class="mt-4 h-24 w-full rounded-[1rem] border border-white/10 bg-black/40 p-3 font-mono text-sm leading-6 text-cyan-100 outline-none"></textarea>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="max-w-2xl rounded-[1.6rem] border border-white/10 bg-black/30 p-6 shadow-[0_0_30px_rgba(0,255,255,0.08)] backdrop-blur-md">
+            <div class="space-y-6">
+                <div class="flex flex-wrap items-center gap-4">
+                    <p class="text-xs font-semibold uppercase tracking-[0.45em] text-cyan-300">Export</p>
+                    <StatusTag Text="Backup" />
+                </div>
+
+                <div>
+                    <h2 class="text-2xl font-semibold text-white">Server backup</h2>
+                    <p class="mt-3 text-sm leading-6 text-neutral-300">
+                        Create an archive of <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/server</code>. Export stops <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">asa.service</code>, waits until it is stopped, then saves the archive in <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/backup</code>.
+                    </p>
+                    <p class="mt-3 text-sm leading-6 text-neutral-400">
+                        The latest backup slot works the same whether the archive was created here or uploaded below. Once it is in the slot, you can download it, delete it, or load it into restore preview.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap gap-3">
+                    <button type="button"
+                            @onclick="OpenZipToolsDialog"
+                            disabled="@(_isInstallingZipTools || _hasZipTools || IsBackupActionActive)"
+                            class="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-neutral-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60">
+                        @(_hasZipTools ? "Zip tools ready" : "Prepare zip tools")
+                    </button>
+
+                    <button type="button"
+                            @onclick="OpenTarToolsDialog"
+                            disabled="@(_isInstallingTarTools || _hasTarTools || IsBackupActionActive)"
+                            class="inline-flex rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-neutral-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60">
+                        @(_hasTarTools ? "Tar tools ready" : "Prepare tar tools")
+                    </button>
+
+                    <button type="button"
+                            @onclick="CreateZipArchiveAsync"
+                            disabled="@(!_hasZipTools || IsBackupActionActive)"
+                            class="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:opacity-60">
+                        @if (_isCreatingZip)
+                        {
+                            <span class="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-cyan-300/25 border-t-cyan-200"></span>
+                        }
+                        <span>@(_isCreatingZip ? "Creating zip..." : "Create zip")</span>
+                    </button>
+
+                    <button type="button"
+                            @onclick="CreateTarGzArchiveAsync"
+                            disabled="@(!_hasTarTools || IsBackupActionActive)"
+                            class="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:opacity-60">
+                        @if (_isCreatingTarGz)
+                        {
+                            <span class="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-cyan-300/25 border-t-cyan-200"></span>
+                        }
+                        <span>@(_isCreatingTarGz ? "Creating tar.gz..." : "Create tar.gz")</span>
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_exportProgressText))
+                {
+                    <ProgressStatus Title="Compression"
+                                    IsBusy="@IsCreatingArchive"
+                                    StatusText="@_exportProgressText"
+                                    Percent="@_exportProgressPercent"
+                                    CurrentBytes="@_exportProgressCurrentBytes"
+                                    TotalBytes="@_exportProgressTotalBytes" />
+                }
+
+                @if (_zipArchive is not null || _tarGzArchive is not null)
+                {
+                    <div class="rounded-[1.4rem] border border-white/10 bg-white/5 p-5">
+                        <p class="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Latest backups</p>
+
+                        <div class="mt-4 space-y-4">
+                            @if (_zipArchive is not null)
+                            {
+                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-[1.2rem] border border-white/10 bg-black/20 p-4">
+                                    <div>
+                                        <p class="text-sm font-semibold text-white">@_zipArchive.FileName</p>
+                                        <p class="mt-1 text-xs leading-5 text-neutral-400">@_zipArchive.FilePath · @_zipArchive.SizeText</p>
+                                    </div>
+
+                                    <div class="flex flex-wrap gap-3">
+                                        <button type="button"
+                                                @onclick="UseLatestZipBackupAsync"
+                                                disabled="@IsZipRestoreButtonDisabled"
+                                                class="@(_isRestoring && IsSelectedRestoreFormat("zip")
+                                                    ? "inline-flex rounded-full border border-red-300/20 bg-red-400/10 px-5 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                                                    : "inline-flex rounded-full border border-emerald-300/20 bg-emerald-400/10 px-5 py-2.5 text-sm font-medium text-emerald-100 transition hover:bg-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-60")">
+                                            @ZipRestoreButtonText
+                                        </button>
+
+                                        <button type="button"
+                                           @onclick="DownloadLatestZipArchive"
+                                           disabled="@IsZipDownloadDisabled"
+                                           class="inline-flex rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:opacity-60">
+                                            Download zip
+                                        </button>
+
+                                        <button type="button"
+                                                @onclick="DeleteLatestZipArchiveAsync"
+                                                disabled="@IsZipDeleteDisabled"
+                                                class="inline-flex items-center gap-2 rounded-full border border-red-300/20 bg-red-400/10 px-5 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-400/20 disabled:cursor-not-allowed disabled:opacity-60">
+                                            @if (_isDeletingZipArchive)
+                                            {
+                                                <span class="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-red-300/25 border-t-red-200"></span>
+                                            }
+                                            <span>@(_isDeletingZipArchive ? "Deleting zip..." : "Delete zip")</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+
+                            @if (_tarGzArchive is not null)
+                            {
+                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-[1.2rem] border border-white/10 bg-black/20 p-4">
+                                    <div>
+                                        <p class="text-sm font-semibold text-white">@_tarGzArchive.FileName</p>
+                                        <p class="mt-1 text-xs leading-5 text-neutral-400">@_tarGzArchive.FilePath · @_tarGzArchive.SizeText</p>
+                                    </div>
+
+                                    <div class="flex flex-wrap gap-3">
+                                        <button type="button"
+                                                @onclick="UseLatestTarGzBackupAsync"
+                                                disabled="@IsTarGzRestoreButtonDisabled"
+                                                class="@(_isRestoring && IsSelectedRestoreFormat("tar.gz")
+                                                    ? "inline-flex rounded-full border border-red-300/20 bg-red-400/10 px-5 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                                                    : "inline-flex rounded-full border border-emerald-300/20 bg-emerald-400/10 px-5 py-2.5 text-sm font-medium text-emerald-100 transition hover:bg-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-60")">
+                                            @TarGzRestoreButtonText
+                                        </button>
+
+                                        <button type="button"
+                                           @onclick="DownloadLatestTarGzArchive"
+                                           disabled="@IsTarGzDownloadDisabled"
+                                           class="inline-flex rounded-full border border-cyan-300/30 bg-cyan-400/15 px-5 py-2.5 text-sm font-medium text-cyan-100 transition hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:opacity-60">
+                                            Download tar.gz
+                                        </button>
+
+                                        <button type="button"
+                                                @onclick="DeleteLatestTarGzArchiveAsync"
+                                                disabled="@IsTarGzDeleteDisabled"
+                                                class="inline-flex items-center gap-2 rounded-full border border-red-300/20 bg-red-400/10 px-5 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-400/20 disabled:cursor-not-allowed disabled:opacity-60">
+                                            @if (_isDeletingTarGzArchive)
+                                            {
+                                                <span class="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-red-300/25 border-t-red-200"></span>
+                                            }
+                                            <span>@(_isDeletingTarGzArchive ? "Deleting tar.gz..." : "Delete tar.gz")</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="rounded-[1.4rem] border border-white/10 bg-white/5 p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <p class="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Import / restore</p>
+                        <StatusTag Text="@ImportStatusText" />
+                    </div>
+
+                    <p class="mt-4 text-sm leading-6 text-neutral-300">
+                        Upload a backup archive, preview what will restore, then confirm. Restore stops <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">asa.service</code> if it is running and leaves it stopped.
+                    </p>
+
+                    <div class="mt-5 flex flex-col gap-4">
+                        <InputFile OnChange="HandleRestoreArchiveSelected"
+                                   accept=".zip,.tar.gz,.tgz,application/zip,application/gzip"
+                                   disabled="@IsBackupActionActive"
+                                   class="block w-full rounded-[1rem] border border-white/10 bg-black/30 p-3 text-sm text-neutral-200 file:mr-4 file:rounded-full file:border-0 file:bg-cyan-400/15 file:px-4 file:py-2 file:text-sm file:font-medium file:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-60" />
+
+                        @if (!string.IsNullOrWhiteSpace(_restoreSelectedFileName) || !string.IsNullOrWhiteSpace(_restoreProgressText))
+                        {
+                            <ProgressStatus Title="@RestoreProgressTitle"
+                                            IsBusy="@IsRestoreProgressBusy"
+                                            FileName="@_restoreSelectedFileName"
+                                            StatusText="@_restoreProgressText"
+                                            Percent="@_restoreProgressPercent"
+                                            CurrentBytes="@_restoreProgressCurrentBytes"
+                                            TotalBytes="@_restoreProgressTotalBytes" />
+                        }
+
+                        @if (_isUploadingRestore && !_isRestoring)
+                        {
+                            <div class="flex justify-start">
+                                <button type="button"
+                                        @onclick="CancelRestorePreparation"
+                                        class="inline-flex rounded-full border border-red-300/20 bg-red-400/10 px-5 py-2.5 text-sm font-medium text-red-100 transition hover:bg-red-400/20">
+                                    Cancel upload
+                                </button>
+                            </div>
+                        }
+
+                        @if (RestorePreview is BackupImportPreview restorePreview)
+                        {
+                            <div class="rounded-[1.2rem] border border-cyan-300/15 bg-black/25 p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p class="text-sm font-semibold text-white">@restorePreview.FileName</p>
+                                        <p class="mt-1 text-xs leading-5 text-neutral-400">
+                                            @restorePreview.Format · @restorePreview.SizeText · @restorePreview.EntryCount entries
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <p class="mt-4 text-xs uppercase tracking-[0.24em] text-cyan-300">Will restore to</p>
+                                <p class="mt-2 font-mono text-sm text-cyan-100">@restorePreview.RestorePath</p>
+
+                                <div class="mt-4 max-h-48 overflow-auto rounded-[1rem] border border-white/10 bg-black/30 p-3">
+                                    @foreach (string entry in restorePreview.PreviewEntries)
+                                    {
+                                        <p class="font-mono text-xs leading-6 text-neutral-300">@entry</p>
+                                    }
+
+                                    @if (restorePreview.EntryCount > restorePreview.PreviewEntries.Count)
+                                    {
+                                        <p class="mt-2 text-xs text-neutral-500">+ @(restorePreview.EntryCount - restorePreview.PreviewEntries.Count) more entries</p>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</PageLayout>
+
+<ConfirmationDialog IsOpen="@_showZipToolsDialog"
+                    IsBusy="@_isInstallingZipTools"
+                    Eyebrow="Zip tools"
+                    Title="Install zip tools?"
+                    Message="This runs the prepared zip tools script with sudo. It installs zip and unzip only."
+                    StatusText="Install"
+                    ConfirmText="Install zip tools"
+                    CancelText="Cancel"
+                    OnConfirm="InstallZipToolsAsync"
+                    OnCancel="CloseZipToolsDialog" />
+
+<ConfirmationDialog IsOpen="@_showTarToolsDialog"
+                    IsBusy="@_isInstallingTarTools"
+                    Eyebrow="Tar tools"
+                    Title="Install tar tools?"
+                    Message="This runs the prepared tar tools script with sudo. It installs tar only."
+                    StatusText="Install"
+                    ConfirmText="Install tar tools"
+                    CancelText="Cancel"
+                    OnConfirm="InstallTarToolsAsync"
+                    OnCancel="CloseTarToolsDialog" />
+
+<ConfirmationDialog IsOpen="@_showRestoreDialog"
+                    IsBusy="@_isRestoring"
+                    Eyebrow="Restore"
+                    Title="Restore this server backup?"
+                    StatusText="Server data"
+                    ConfirmText="Restore"
+                    CancelText="Cancel"
+                    OnConfirm="RestoreArchiveAsync"
+                    OnCancel="CloseRestoreDialog">
+    <div class="space-y-4 text-sm leading-6 text-neutral-300">
+        <p>
+            Restore will stop <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">asa.service</code>, move the current <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/server</code> folder into <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/backup</code>, then restore the uploaded archive to <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/server</code>.
+        </p>
+
+        @if (RestorePreview is not null)
+        {
+            <div class="rounded-[1rem] border border-white/10 bg-black/30 p-4">
+                <p class="font-mono text-cyan-100">@RestorePreview.FileName</p>
+                <p class="mt-1 text-xs text-neutral-400">@RestorePreview.EntryCount entries -> @RestorePreview.RestorePath</p>
+            </div>
+        }
+    </div>
+</ConfirmationDialog>
+
+@code {
+    private const long MaxRestoreUploadBytes = 200L * 1024L * 1024L * 1024L;
+    private string? _message;
+    private string? _error;
+    private string? _appApiKey;
+    private IReadOnlyList<StoredApiKey> _apiKeys = Array.Empty<StoredApiKey>();
+    private bool _showZipToolsDialog;
+    private bool _isInstallingZipTools;
+    private bool _showTarToolsDialog;
+    private bool _isInstallingTarTools;
+    private bool _showRestoreDialog;
+    private bool _isDeletingZipArchive;
+    private bool _isDeletingTarGzArchive;
+    private BackupArchiveInfo? _zipArchive => BackupService.ZipArchive;
+    private BackupArchiveInfo? _tarGzArchive => BackupService.TarGzArchive;
+    private bool _hasZipTools => BackupService.HasZipTools;
+    private bool _hasTarTools => BackupService.HasTarTools;
+    private bool _isCreatingZip => BackupService.IsCreatingZip;
+    private bool _isCreatingTarGz => BackupService.IsCreatingTarGz;
+    private BackupImportPreview? RestorePreview => BackupService.RestorePreview;
+    private bool _isUploadingRestore => BackupService.IsUploadingRestore;
+    private bool _isPreparingRestorePreview => BackupService.IsPreparingRestorePreview;
+    private bool _isRestoring => BackupService.IsRestoring;
+    private string? _exportProgressText => BackupService.ExportProgressText;
+    private double? _exportProgressPercent => BackupService.ExportProgressPercent;
+    private long? _exportProgressCurrentBytes => BackupService.ExportProgressCurrentBytes;
+    private long? _exportProgressTotalBytes => BackupService.ExportProgressTotalBytes;
+    private string? _restoreSelectedFileName => BackupService.RestoreSelectedFileName;
+    private string? _restoreProgressText => BackupService.RestoreProgressText;
+    private double? _restoreProgressPercent => BackupService.RestoreProgressPercent;
+    private long? _restoreProgressCurrentBytes => BackupService.RestoreProgressCurrentBytes;
+    private long? _restoreProgressTotalBytes => BackupService.RestoreProgressTotalBytes;
+    private bool IsCreatingArchive => BackupService.IsCreatingZip || BackupService.IsCreatingTarGz;
+    private bool IsRestoreProgressBusy => _isUploadingRestore || _isPreparingRestorePreview || _isRestoring;
+    private bool IsRestoreWorkflowActive => _isUploadingRestore || _isPreparingRestorePreview || _isRestoring;
+    private bool IsBackupActionActive => IsCreatingArchive || _isDeletingZipArchive || _isDeletingTarGzArchive || IsRestoreWorkflowActive;
+    private string LatestZipRestoreActionText => BackupService.IsLatestArchiveValidatedForRestore("zip")
+        ? "Restore"
+        : "Prepare restore";
+    private string LatestTarGzRestoreActionText => BackupService.IsLatestArchiveValidatedForRestore("tar.gz")
+        ? "Restore"
+        : "Prepare restore";
+    private string ZipRestoreButtonText => _isRestoring && IsSelectedRestoreFormat("zip")
+        ? "Cancel restore"
+        : _isPreparingRestorePreview && IsSelectedRestoreFormat("zip")
+            ? "Cancel prepare"
+        : LatestZipRestoreActionText;
+    private string TarGzRestoreButtonText => _isRestoring && IsSelectedRestoreFormat("tar.gz")
+        ? "Cancel restore"
+        : _isPreparingRestorePreview && IsSelectedRestoreFormat("tar.gz")
+            ? "Cancel prepare"
+        : LatestTarGzRestoreActionText;
+    private bool IsZipRestoreButtonDisabled => _zipArchive is null || (CanCancelPreparationOrRestore("zip") ? false : IsBackupActionActive);
+    private bool IsTarGzRestoreButtonDisabled => _tarGzArchive is null || (CanCancelPreparationOrRestore("tar.gz") ? false : IsBackupActionActive);
+    private bool IsZipDownloadDisabled => _zipArchive is null || IsBackupActionActive;
+    private bool IsTarGzDownloadDisabled => _tarGzArchive is null || IsBackupActionActive;
+    private bool IsZipDeleteDisabled => _zipArchive is null || _isDeletingZipArchive || IsBackupActionActive;
+    private bool IsTarGzDeleteDisabled => _tarGzArchive is null || _isDeletingTarGzArchive || IsBackupActionActive;
+    private string RestoreProgressTitle => _isUploadingRestore
+        ? "Upload"
+        : _isPreparingRestorePreview
+            ? "Validation"
+            : _isRestoring
+                ? "Restore"
+                : "Restore";
+    private string ImportStatusText => (_hasZipTools, _hasTarTools) switch
+    {
+        (true, true) => "Ready",
+        (true, false) => "Zip only",
+        (false, true) => "Tar only",
+        _ => "Tools needed"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        BackupService.Changed += OnBackupOperationStateChanged;
+        await LoadApiKeysAsync();
+        await BackupService.InitializeAsync();
+    }
+
+    private bool IsSelectedRestoreFormat(string format)
+    {
+        if (string.Equals(RestorePreview?.Format, format, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return format switch
+        {
+            "zip" => string.Equals(Path.GetExtension(_restoreSelectedFileName), ".zip", StringComparison.OrdinalIgnoreCase),
+            "tar.gz" => _restoreSelectedFileName?.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) == true ||
+                        _restoreSelectedFileName?.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) == true,
+            _ => false
+        };
+    }
+
+    private bool CanCancelPreparationOrRestore(string format)
+    {
+        return (_isPreparingRestorePreview || _isRestoring) && IsSelectedRestoreFormat(format);
+    }
+
+    private void OpenResetPasswordPage()
+    {
+        NavigationManager.NavigateTo("/admin/reset-password");
+    }
+
+    private void GenerateAppApiKey()
+    {
+        _appApiKey = AuthService.GenerateRemoteApiKey();
+        _message = "Generated a new app API key. Save it to apply.";
+        _error = null;
+    }
+
+    private async Task SaveAppApiKeyAsync()
+    {
+        _message = null;
+        _error = null;
+
+        if (string.IsNullOrWhiteSpace(_appApiKey))
+        {
+            _error = "API key is required.";
+            return;
+        }
+
+        await AuthService.SaveAppApiKeyAsync(_appApiKey);
+        await LoadApiKeysAsync();
+        _message = "App API key updated.";
+    }
+
+    private async Task DeleteApiKeyAsync(string type)
+    {
+        _message = null;
+        _error = null;
+
+        await AuthService.DeleteApiKeyAsync(type);
+        await LoadApiKeysAsync();
+        _message = $"{type} API key deleted.";
+    }
+
+    private async Task LoadApiKeysAsync()
+    {
+        _appApiKey = await AuthService.LoadAppApiKeyAsync();
+        _apiKeys = await AuthService.LoadApiKeysAsync();
+    }
+
+    private async Task CreateZipArchiveAsync()
+    {
+        _message = null;
+        _error = null;
+        try
+        {
+            BackupArchiveInfo archive = await BackupService.CreateZipArchiveAsync();
+            _message = $"Zip archive saved at {archive.FilePath}. Download is ready.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task CreateTarGzArchiveAsync()
+    {
+        _message = null;
+        _error = null;
+        try
+        {
+            BackupArchiveInfo archive = await BackupService.CreateTarGzArchiveAsync();
+            _message = $"Tar.gz archive saved at {archive.FilePath}. Download is ready.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task DeleteLatestZipArchiveAsync()
+    {
+        _message = null;
+        _error = null;
+        _isDeletingZipArchive = true;
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+
+        try
+        {
+            await BackupService.DeleteLatestArchiveAsync("zip");
+            _message = "Latest zip backup deleted.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isDeletingZipArchive = false;
+        }
+    }
+
+    private async Task DeleteLatestTarGzArchiveAsync()
+    {
+        _message = null;
+        _error = null;
+        _isDeletingTarGzArchive = true;
+        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
+
+        try
+        {
+            await BackupService.DeleteLatestArchiveAsync("tar.gz");
+            _message = "Latest tar.gz backup deleted.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isDeletingTarGzArchive = false;
+        }
+    }
+
+    private async Task UseLatestZipBackupAsync()
+    {
+        _message = null;
+        _error = null;
+
+        if (_isPreparingRestorePreview && IsSelectedRestoreFormat("zip"))
+        {
+            BackupService.CancelRestorePreparation();
+            return;
+        }
+
+        if (_isRestoring && IsSelectedRestoreFormat("zip"))
+        {
+            BackupService.CancelRestore();
+            return;
+        }
+
+        try
+        {
+            if (BackupService.TryPrepareLatestArchiveForRestore("zip"))
+            {
+                _showRestoreDialog = true;
+                _message = "Zip backup is already validated. Ready to restore.";
+                return;
+            }
+
+            await BackupService.LoadRestorePreviewFromLatestArchiveAsync("zip");
+            _message = "Zip backup loaded into restore preview.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private async Task UseLatestTarGzBackupAsync()
+    {
+        _message = null;
+        _error = null;
+
+        if (_isPreparingRestorePreview && IsSelectedRestoreFormat("tar.gz"))
+        {
+            BackupService.CancelRestorePreparation();
+            return;
+        }
+
+        if (_isRestoring && IsSelectedRestoreFormat("tar.gz"))
+        {
+            BackupService.CancelRestore();
+            return;
+        }
+
+        try
+        {
+            if (BackupService.TryPrepareLatestArchiveForRestore("tar.gz"))
+            {
+                _showRestoreDialog = true;
+                _message = "Tar.gz backup is already validated. Ready to restore.";
+                return;
+            }
+
+            await BackupService.LoadRestorePreviewFromLatestArchiveAsync("tar.gz");
+            _message = "Tar.gz backup loaded into restore preview.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private void OpenZipToolsDialog()
+    {
+        _showZipToolsDialog = true;
+    }
+
+    private Task CloseZipToolsDialog()
+    {
+        _showZipToolsDialog = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task InstallZipToolsAsync()
+    {
+        _message = null;
+        _error = null;
+        _isInstallingZipTools = true;
+
+        try
+        {
+            _message = await BackupService.InstallZipToolsAsync();
+            _showZipToolsDialog = false;
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isInstallingZipTools = false;
+        }
+    }
+
+    private void OpenTarToolsDialog()
+    {
+        _showTarToolsDialog = true;
+    }
+
+    private Task CloseTarToolsDialog()
+    {
+        _showTarToolsDialog = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task InstallTarToolsAsync()
+    {
+        _message = null;
+        _error = null;
+        _isInstallingTarTools = true;
+
+        try
+        {
+            _message = await BackupService.InstallTarToolsAsync();
+            _showTarToolsDialog = false;
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isInstallingTarTools = false;
+        }
+    }
+
+    private async Task HandleRestoreArchiveSelected(InputFileChangeEventArgs args)
+    {
+        _message = null;
+        _error = null;
+
+        try
+        {
+            IBrowserFile file = args.File;
+            if (BackupService.NeedsMissingRestoreTool(file.Name, out string? errorMessage, out bool openZipDialog, out bool openTarDialog))
+            {
+                _error = errorMessage;
+                _showZipToolsDialog = openZipDialog;
+                _showTarToolsDialog = openTarDialog;
+                return;
+            }
+
+            await using Stream stream = file.OpenReadStream(MaxRestoreUploadBytes);
+            await BackupService.UploadRestoreArchiveAsync(file.Name, file.Size, stream);
+            _message = "Archive uploaded. Review the restore preview before continuing.";
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private void CancelRestorePreparation()
+    {
+        BackupService.CancelRestorePreparation();
+    }
+
+    private void OpenRestoreDialog()
+    {
+        if (RestorePreview is not null)
+        {
+            BackupService.MarkRestoreReadyForConfirmation();
+            _showRestoreDialog = true;
+        }
+    }
+
+    private Task CloseRestoreDialog()
+    {
+        _showRestoreDialog = false;
+        return Task.CompletedTask;
+    }
+
+    private async Task RestoreArchiveAsync()
+    {
+        if (RestorePreview is null)
+        {
+            _showRestoreDialog = false;
+            return;
+        }
+
+        _message = null;
+        _error = null;
+        _showRestoreDialog = false;
+
+        try
+        {
+            _message = await BackupService.RestoreArchiveAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private void DownloadLatestZipArchive()
+    {
+        if (!IsZipDownloadDisabled)
+        {
+            NavigationManager.NavigateTo("/admin/settings/export/download/zip", forceLoad: true);
+        }
+    }
+
+    private void DownloadLatestTarGzArchive()
+    {
+        if (!IsTarGzDownloadDisabled)
+        {
+            NavigationManager.NavigateTo("/admin/settings/export/download/tar.gz", forceLoad: true);
+        }
+    }
+
+    private void OnBackupOperationStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        BackupService.Changed -= OnBackupOperationStateChanged;
+    }
+}

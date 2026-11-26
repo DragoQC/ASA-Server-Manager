@@ -1,0 +1,16 @@
+server_node/bin/
+server_node/obj/
+server_node/tools/tailwindcss
+server_node/Data/*.db
+server_node/Data/*.db-shm
+server_node/Data/*.db-wal
+server_node/Data/*.sqlite
+server_node/Data/*.sqlite-shm
+server_node/Data/*.sqlite-wal
+server_node/Data/*.sqlite3
+server_node/Data/*.sqlite3-shm
+server_node/Data/*.sqlite3-wal
+serverwebapp/bin/
+serverwebapp/obj/
+appsettings.json
+appsettings.Development.json

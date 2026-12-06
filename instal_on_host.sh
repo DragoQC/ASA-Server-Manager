@@ -109,18 +109,9 @@ apt-get -o Acquire::Retries=3 update
 apt-get -o Acquire::Retries=3 install -y ca-certificates curl git qemu-guest-agent
 systemctl start qemu-guest-agent.service
 
-if [[ -z "$repo_url" ]]; then
-  seed="$(mktemp -d)"
-  mount -o ro /dev/disk/by-label/cidata "$seed"
-  repo_url="$state/source.bundle"
-  install -m 0644 "$seed/source.bundle" "$repo_url"
-  umount "$seed"
-  rmdir "$seed"
-fi
-
 checkout="$(mktemp -d)"
 trap 'status=$?; rm -rf -- "$checkout"; printf "%s\n" "$status" > "$state/exit-code.tmp"; mv "$state/exit-code.tmp" "$state/exit-code"' EXIT
-git clone --quiet --no-local --branch "$branch" -- "$repo_url" "$checkout"
+git clone --quiet --branch "$branch" -- "$repo_url" "$checkout"
 REPO_URL="$repo_url" REPO_BRANCH="$branch" bash "$checkout/install.sh" "$role" --verbose
 
 for ((attempt = 0; attempt < 30; attempt++)); do
@@ -152,7 +143,7 @@ fi
 [[ $EUID == 0 ]] || fail "Run this script as root on the Proxmox VE host."
 [[ -t 0 && -t 1 ]] || fail "Open an interactive Proxmox VE shell (use SSH with a TTY if remote)."
 [[ "$(uname -m)" == x86_64 ]] || fail "This wizard requires an amd64 Proxmox host."
-for command in qm pvesh pvesm whiptail git curl genisoimage flock perl; do
+for command in qm pvesh pvesm whiptail curl genisoimage flock perl; do
   command -v "$command" >/dev/null || fail "Required command not found: ${command}"
 done
 pve_node="$(hostname -s)"
@@ -228,26 +219,9 @@ iso_storage="$(awk -F '\t' 'NR == 1 { first = $1 } $1 == "local" { local_store =
 [[ -n "$iso_storage" ]] || fail "Enable ISO content on a Proxmox storage for the guest's cloud-init media."
 
 branch="${REPO_BRANCH:-main}"
-git check-ref-format "refs/heads/$branch" || fail "Invalid repository branch: ${branch}"
-repo_url="${REPO_URL:-}"
-if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
-  source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-  repo_url="${repo_url:-$(git -C "$source_dir" config --get remote.origin.url || true)}"
-else
-  repo_url="${repo_url:-https://github.com/DragoQC/ASA-Server-Manager.git}"
-fi
-if [[ "$repo_url" == git@github.com:* ]]; then
-  repo_url="https://github.com/${repo_url#git@github.com:}"
-fi
-if [[ -n "$repo_url" ]]; then
-  [[ "$repo_url" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[^[:space:]?#]+$ ]] ||
-    fail "Use REPO_URL with an HTTPS Git URL reachable by the guest without credentials."
-  source_note="Git branch ${branch}"
-else
-  git -C "$source_dir" cat-file -e "refs/heads/${branch}:install.sh" ||
-    fail "The local checkout must have install.sh committed on ${branch}, or use REPO_URL."
-  source_note="Local commit on ${branch} (bundled into the guest)"
-fi
+repo_url="${REPO_URL:-https://github.com/DragoQC/ASA-Server-Manager.git}"
+[[ "$repo_url" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/[^[:space:]?#]+$ ]] ||
+  fail "Use REPO_URL with an HTTPS Git URL reachable by the guest without credentials."
 
 vmid="$(pvesh get /cluster/nextid)"
 [[ "$vmid" =~ ^[1-9][0-9]{2,8}$ ]] || fail "Proxmox did not return a valid VM ID."
@@ -304,7 +278,7 @@ if [[ -n "${ASA_SSH_PUBLIC_KEY_FILE:-}" ]]; then
 fi
 
 dialog --title 'Confirm VM creation' --defaultno --yesno \
-  "Create ${vm_name} (${vmid})?\n\nRole: ${role}\nDebian 13   ${cores} vCPU   $((memory / 1024)) GiB RAM\nDisk: ${disk} GiB on ${storage} (${recommended} GiB recommended)\nNetwork: ${bridge} — ${network_note}\nPanel port: ${port}   Cloud-init media: ${iso_storage}\nSource: ${source_note}" \
+  "Create ${vm_name} (${vmid})?\n\nRole: ${role}\nDebian 13   ${cores} vCPU   $((memory / 1024)) GiB RAM\nDisk: ${disk} GiB on ${storage} (${recommended} GiB recommended)\nNetwork: ${bridge} — ${network_note}\nPanel port: ${port}   Cloud-init media: ${iso_storage}\nGuest source: branch ${branch}" \
   19 76 || exit 0
 
 trap cleanup EXIT
@@ -336,9 +310,6 @@ ethernets:
     nameservers:
       addresses: ["$dns"]
 NETWORK_CONFIG
-fi
-if [[ -z "$repo_url" ]]; then
-  git -C "$source_dir" bundle create "$seed_dir/source.bundle" "refs/heads/$branch"
 fi
 {
   cat <<'CLOUD_CONFIG'

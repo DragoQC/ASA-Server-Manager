@@ -132,16 +132,16 @@ load_required_packages() {
 
 USER_NAME="${USER_NAME:-asa_manager_web_app}"
 GROUP_NAME="${GROUP_NAME:-$USER_NAME}"
-BASE_DIR="${BASE_DIR:-/opt/asa-control}"
-VPN_DIR="${VPN_DIR:-$BASE_DIR/vpn}"
-NFS_DIR="${NFS_DIR:-$BASE_DIR/nfs}"
+BASE_DIR="/opt/asa-controller"
+VPN_DIR="$BASE_DIR/vpn"
+NFS_DIR="$BASE_DIR/nfs"
 WG_INTERFACE_NAME="${WG_INTERFACE_NAME:-wg0}"
-WG_CONFIG_PATH="${WG_CONFIG_PATH:-$VPN_DIR/${WG_INTERFACE_NAME}.conf}"
+WG_CONFIG_PATH="$VPN_DIR/${WG_INTERFACE_NAME}.conf"
 WG_SYSTEM_CONFIG_DIR="${WG_SYSTEM_CONFIG_DIR:-/etc/wireguard}"
 WG_SYSTEM_CONFIG_PATH="${WG_SYSTEM_CONFIG_PATH:-$WG_SYSTEM_CONFIG_DIR/${WG_INTERFACE_NAME}.conf}"
-WEBAPP_ROOT="${WEBAPP_ROOT:-$BASE_DIR/webapp}"
-REPO_DIR="${REPO_DIR:-$WEBAPP_ROOT/src}"
-PUBLISH_DIR="${PUBLISH_DIR:-$WEBAPP_ROOT/publish}"
+WEBAPP_ROOT="$BASE_DIR/webapp"
+REPO_DIR="$WEBAPP_ROOT/src"
+PUBLISH_DIR="$WEBAPP_ROOT/publish"
 SERVICE_NAME="${SERVICE_NAME:-asa-webapp}"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 SUDOERS_FILE="/etc/sudoers.d/${USER_NAME}-cluster"
@@ -154,11 +154,10 @@ DOTNET_BIN="${DOTNET_BIN:-/usr/local/bin/dotnet}"
 APP_PROJECT_RELATIVE_PATH="Controller/server_controller/server_controller.csproj"
 APP_DLL_NAME="server_controller.dll"
 APP_URL="${APP_URL:-http://0.0.0.0:8010}"
-APP_HOME="${APP_HOME:-$BASE_DIR}"
-APP_DATA_ROOT="${APP_DATA_ROOT:-$BASE_DIR/data}"
+APP_HOME="$BASE_DIR"
+APP_DATA_ROOT="$BASE_DIR/data"
 UPDATE_LINK_PATH="${UPDATE_LINK_PATH:-/usr/local/bin/update-asa-server-controller}"
 SHORT_UPDATE_LINK_PATH="${SHORT_UPDATE_LINK_PATH:-/usr/local/bin/update}"
-UPDATE_SCRIPT_RELATIVE_PATH="Controller/update-asa-server-controller.sh"
 CLUSTER_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Controller/server_controller/Templates/Cluster/prepare-cluster-server.sh"
 CLUSTER_PREP_SCRIPT_PATH="${VPN_DIR}/prepare-cluster-server.sh"
 NFS_APPLY_SCRIPT_TEMPLATE_RELATIVE_PATH="Controller/server_controller/Templates/Cluster/apply-nfs-server.sh"
@@ -182,15 +181,6 @@ run_as_app_user() {
 
 run_as_app_user_bash() {
   runuser -u "${USER_NAME}" -- bash -lc "$1"
-}
-
-install_update_command() {
-  local command_path="$1"
-
-  printf '#!/usr/bin/env bash\nREPO_DIR=%q REPO_BRANCH=%q exec bash %q "$@"\n' \
-    "${REPO_DIR}" "${REPO_BRANCH}" "${REPO_DIR}/${UPDATE_SCRIPT_RELATIVE_PATH}" > "${command_path}"
-
-  chmod 0755 "${command_path}"
 }
 
 log_manager "ASA Server Controller Installer"
@@ -320,12 +310,9 @@ fi
 chown -R "${USER_NAME}:${GROUP_NAME}" "${WEBAPP_ROOT}"
 log_ok "Published control web app to ${PUBLISH_DIR}."
 
-if [ -f "${REPO_DIR}/${UPDATE_SCRIPT_RELATIVE_PATH}" ]; then
-  install_update_command "${UPDATE_LINK_PATH}"
-  install_update_command "${SHORT_UPDATE_LINK_PATH}"
-  log_ok "Installed ${UPDATE_LINK_PATH} updater command."
-  log_ok "Installed ${SHORT_UPDATE_LINK_PATH} updater command."
-fi
+bash "${SOURCE_ROOT}/update.sh" --install controller "${REPO_URL}" "${REPO_BRANCH}" "${SYSTEM_PACKAGES_FILE}" "${APP_URL}" \
+  "${UPDATE_LINK_PATH}" "${SHORT_UPDATE_LINK_PATH}"
+log_ok "Installed ${UPDATE_LINK_PATH} and ${SHORT_UPDATE_LINK_PATH} updater commands."
 
 log_manager "Creating systemd service..."
 cat <<EOF > "${SERVICE_FILE}"

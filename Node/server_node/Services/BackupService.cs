@@ -226,7 +226,7 @@ public sealed class BackupService(IServiceScopeFactory serviceScopeFactory, Toas
             return;
         }
 
-        UpdateRestoreProgress($"Ready to restore {RestorePreview.FileName}. Next: confirm restore to replace /opt/asa/server.");
+        UpdateRestoreProgress($"Ready to restore {RestorePreview.FileName}. Next: confirm restore to replace /opt/asa-node/server.");
     }
 
     public bool IsLatestArchiveValidatedForRestore(string format)
@@ -343,7 +343,7 @@ public sealed class BackupService(IServiceScopeFactory serviceScopeFactory, Toas
         string temporaryArchivePath = BuildTemporaryArchivePath(archivePath);
         try
         {
-            UpdateExportProgress("Creating zip archive from /opt/asa/server...", 0D);
+            UpdateExportProgress("Creating zip archive from /opt/asa-node/server...", 0D);
             await RunArchiveProcessWithProgressAsync(
                 zipPath,
                 ["-r", temporaryArchivePath, "server"],
@@ -384,7 +384,7 @@ public sealed class BackupService(IServiceScopeFactory serviceScopeFactory, Toas
         string temporaryArchivePath = BuildTemporaryArchivePath(archivePath);
         try
         {
-            UpdateExportProgress("Creating tar.gz archive from /opt/asa/server...", 0D);
+            UpdateExportProgress("Creating tar.gz archive from /opt/asa-node/server...", 0D);
             await RunArchiveProcessWithProgressAsync(
                 tarPath,
                 ["-cvzf", temporaryArchivePath, "server"],
@@ -539,11 +539,11 @@ public sealed class BackupService(IServiceScopeFactory serviceScopeFactory, Toas
 
             if (Directory.Exists(InstallStateConstants.ServerRootPath))
             {
-                UpdateRestoreProgress("Moving current /opt/asa/server into backup...", 100D, progressPlan.TotalBytes, progressPlan.TotalBytes);
+                UpdateRestoreProgress("Moving current /opt/asa-node/server into backup...", 100D, progressPlan.TotalBytes, progressPlan.TotalBytes);
                 Directory.Move(InstallStateConstants.ServerRootPath, previousServerBackupPath);
             }
 
-            UpdateRestoreProgress("Placing restored files into /opt/asa/server...", 100D, progressPlan.TotalBytes, progressPlan.TotalBytes);
+            UpdateRestoreProgress("Placing restored files into /opt/asa-node/server...", 100D, progressPlan.TotalBytes, progressPlan.TotalBytes);
             Directory.Move(sourcePath, InstallStateConstants.ServerRootPath);
             UpdateRestoreProgress("Restore completed. asa.service was left stopped.", 100D, progressPlan.TotalBytes, progressPlan.TotalBytes);
             return Directory.Exists(previousServerBackupPath)

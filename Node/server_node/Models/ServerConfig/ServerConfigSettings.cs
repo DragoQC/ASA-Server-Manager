@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using server_node.Constants;
 
 namespace server_node.Models.ServerConfig;
 
@@ -31,7 +32,7 @@ public sealed class ServerConfigSettings
 
 	[Required]
 	[StringLength(256)]
-	public string ClusterDir { get; set; } = "/opt/asa/cluster";
+	public string ClusterDir { get; set; } = InstallStateConstants.ClusterRootPath;
 
 	public string CustomExtraArgs { get; set; } = "-crossplay -NoBattlEye";
 

@@ -119,12 +119,12 @@ load_required_packages() {
 
 USER_NAME="${USER_NAME:-asa_manager_web_app}"
 GROUP_NAME="${GROUP_NAME:-$USER_NAME}"
-BASE_DIR="${BASE_DIR:-/opt/asa-control}"
-WEBAPP_ROOT="${WEBAPP_ROOT:-$BASE_DIR/webapp}"
-REPO_DIR="${REPO_DIR:-$WEBAPP_ROOT/src}"
-PUBLISH_DIR="${PUBLISH_DIR:-$WEBAPP_ROOT/publish}"
-NEXT_PUBLISH_DIR="${NEXT_PUBLISH_DIR:-$WEBAPP_ROOT/publish-next}"
-PREVIOUS_PUBLISH_DIR="${PREVIOUS_PUBLISH_DIR:-$WEBAPP_ROOT/publish-prev}"
+BASE_DIR="/opt/asa-controller"
+WEBAPP_ROOT="$BASE_DIR/webapp"
+REPO_DIR="$WEBAPP_ROOT/src"
+PUBLISH_DIR="$WEBAPP_ROOT/publish"
+NEXT_PUBLISH_DIR="$WEBAPP_ROOT/publish-next"
+PREVIOUS_PUBLISH_DIR="$WEBAPP_ROOT/publish-prev"
 SERVICE_NAME="${SERVICE_NAME:-asa-webapp}"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 REPO_URL="${REPO_URL:-}"
@@ -135,11 +135,8 @@ DOTNET_BIN="${DOTNET_BIN:-/usr/local/bin/dotnet}"
 APP_PROJECT_RELATIVE_PATH="Controller/server_controller/server_controller.csproj"
 APP_DLL_NAME="server_controller.dll"
 APP_URL="${APP_URL:-http://0.0.0.0:8010}"
-APP_DATA_ROOT="${APP_DATA_ROOT:-$BASE_DIR/data}"
-UPDATE_LINK_PATH="${UPDATE_LINK_PATH:-/usr/local/bin/update-asa-server-controller}"
-SHORT_UPDATE_LINK_PATH="${SHORT_UPDATE_LINK_PATH:-/usr/local/bin/update}"
-UPDATE_SCRIPT_RELATIVE_PATH="Controller/update-asa-server-controller.sh"
-SYSTEM_PACKAGES_FILE_RELATIVE_PATH="Controller/requirements/system-packages.txt"
+APP_DATA_ROOT="$BASE_DIR/data"
+SYSTEM_PACKAGES_FILE="${SYSTEM_PACKAGES_FILE:-${REPO_DIR}/Controller/requirements/system-packages.txt}"
 
 if [ "${EUID}" -ne 0 ]; then
   log_error "This script must be run as root."
@@ -152,22 +149,6 @@ run_as_app_user() {
 
 run_as_app_user_bash() {
   runuser -u "${USER_NAME}" -- bash -lc "$1"
-}
-
-install_update_command() {
-  local command_path="$1"
-
-  printf '#!/usr/bin/env bash\nREPO_DIR=%q REPO_BRANCH=%q exec bash %q "$@"\n' \
-    "${REPO_DIR}" "${REPO_BRANCH}" "${REPO_DIR}/${UPDATE_SCRIPT_RELATIVE_PATH}" > "${command_path}"
-
-  chmod 0755 "${command_path}"
-}
-
-install_update_links() {
-  install_update_command "${UPDATE_LINK_PATH}"
-  install_update_command "${SHORT_UPDATE_LINK_PATH}"
-  log_ok "Installed ${UPDATE_LINK_PATH} updater command."
-  log_ok "Installed ${SHORT_UPDATE_LINK_PATH} updater command."
 }
 
 write_service_file() {
@@ -209,7 +190,8 @@ if ! id -u "${USER_NAME}" >/dev/null 2>&1; then
 fi
 
 mkdir -p "${BASE_DIR}" "${WEBAPP_ROOT}" "${APP_DATA_ROOT}"
-chown -R "${USER_NAME}:${GROUP_NAME}" "${BASE_DIR}"
+chown "${USER_NAME}:${GROUP_NAME}" "${BASE_DIR}"
+chown -R "${USER_NAME}:${GROUP_NAME}" "${WEBAPP_ROOT}" "${APP_DATA_ROOT}"
 
 export DOTNET_ROOT
 export PATH="/usr/local/bin:${PATH}"
@@ -224,7 +206,12 @@ if [ ! -d "${REPO_DIR}/.git" ]; then
   run_quiet run_as_app_user git clone --no-local --branch "${REPO_BRANCH}" "${REPO_URL}" "${REPO_DIR}"
   log_ok "Cloned ${REPO_URL} (${REPO_BRANCH})."
 else
-  run_quiet run_as_app_user git -C "${REPO_DIR}" fetch --all --prune
+  if [ -n "${REPO_URL}" ] &&
+     [ "$(run_as_app_user git -C "${REPO_DIR}" config --get remote.origin.url)" != "${REPO_URL}" ]; then
+    log_error "The installed checkout's origin differs from the configured update source."
+    exit 1
+  fi
+  run_quiet run_as_app_user git -C "${REPO_DIR}" fetch --prune origin
 
   if ! run_as_app_user git -C "${REPO_DIR}" show-ref --verify --quiet "refs/remotes/origin/${REPO_BRANCH}"; then
     log_error "Remote branch origin/${REPO_BRANCH} was not found."
@@ -241,11 +228,9 @@ if [ ! -f "${REPO_DIR}/${APP_PROJECT_RELATIVE_PATH}" ]; then
   exit 1
 fi
 
-install_update_links
-
 log_manager "Updating apt requirements..."
 run_quiet apt update
-load_required_packages "${REPO_DIR}/${SYSTEM_PACKAGES_FILE_RELATIVE_PATH}"
+load_required_packages "${SYSTEM_PACKAGES_FILE}"
 run_quiet apt install -y "${REQUIRED_PACKAGES[@]}"
 log_ok "Updated dependencies."
 
@@ -274,8 +259,6 @@ chown -R "${USER_NAME}:${GROUP_NAME}" "${WEBAPP_ROOT}"
 run_quiet systemctl daemon-reload
 run_quiet systemctl enable "${SERVICE_NAME}"
 run_quiet systemctl restart "${SERVICE_NAME}"
-
-rm -rf "${PREVIOUS_PUBLISH_DIR}"
 
 log_ok "Updated and restarted ${SERVICE_NAME}."
 log_info "Repository branch: ${REPO_BRANCH}"

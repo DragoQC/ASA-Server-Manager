@@ -117,12 +117,10 @@ run_quiet() {
 
 USER_NAME="${USER_NAME:-asa_web_app}"
 GROUP_NAME="${GROUP_NAME:-$USER_NAME}"
-BASE_DIR="${BASE_DIR:-/opt/asa}"
-WEBAPP_ROOT="${WEBAPP_ROOT:-$BASE_DIR/webapp}"
-REPO_DIR="${REPO_DIR:-$WEBAPP_ROOT/src}"
-PUBLISH_DIR="${PUBLISH_DIR:-$WEBAPP_ROOT/publish}"
-NEXT_PUBLISH_DIR="${NEXT_PUBLISH_DIR:-$WEBAPP_ROOT/publish-next}"
-PREVIOUS_PUBLISH_DIR="${PREVIOUS_PUBLISH_DIR:-$WEBAPP_ROOT/publish-prev}"
+BASE_DIR="/opt/asa-node"
+WEBAPP_ROOT="$BASE_DIR/webapp"
+REPO_DIR="$WEBAPP_ROOT/src"
+PUBLISH_DIR="$WEBAPP_ROOT/publish"
 SERVICE_NAME="${SERVICE_NAME:-asa-webapp}"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 REPO_URL="${REPO_URL:-$(git -C "${SOURCE_ROOT}" config --get remote.origin.url 2>/dev/null || true)}"
@@ -134,14 +132,13 @@ DOTNET_BIN="${DOTNET_BIN:-/usr/local/bin/dotnet}"
 APP_PROJECT_RELATIVE_PATH="Node/server_node/server_node.csproj"
 APP_DLL_NAME="server_node.dll"
 APP_URL="${APP_URL:-http://0.0.0.0:8000}"
-APP_HOME="${APP_HOME:-$BASE_DIR}"
-APP_DATA_ROOT="${APP_DATA_ROOT:-$BASE_DIR/data}"
+APP_HOME="$BASE_DIR"
+APP_DATA_ROOT="$BASE_DIR/data"
 APP_DB_PATH="${APP_DATA_ROOT}/asa-manager.db"
 LEGACY_DB_PATH="${PUBLISH_DIR}/Data/asa-manager.db"
 SUDOERS_FILE="/etc/sudoers.d/${USER_NAME}-systemctl"
 UPDATE_LINK_PATH="${UPDATE_LINK_PATH:-/usr/local/bin/update-asa-server-webapp}"
 SHORT_UPDATE_LINK_PATH="${SHORT_UPDATE_LINK_PATH:-/usr/local/bin/update}"
-UPDATE_SCRIPT_RELATIVE_PATH="Node/update-asa-server-webapp.sh"
 GAME_SERVICE_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Install/asa.service"
 GAME_SERVICE_DIR="${BASE_DIR}/systemd"
 GAME_SERVICE_FILE="${GAME_SERVICE_DIR}/asa.service"
@@ -159,6 +156,7 @@ CLUSTER_MOUNT_RETRY_SERVICE_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/C
 CLUSTER_MOUNT_RETRY_SERVICE_PATH="/etc/systemd/system/asa-cluster-mount.service"
 CLUSTER_MOUNT_RETRY_TIMER_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/asa-cluster-mount.timer"
 CLUSTER_MOUNT_RETRY_TIMER_PATH="/etc/systemd/system/asa-cluster-mount.timer"
+CLUSTER_MOUNT_UNIT="$(systemd-escape --path --suffix=mount "${BASE_DIR}/cluster")"
 ZIP_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Backup/prepare-zip-tools.sh"
 ZIP_TOOLS_PREP_SCRIPT_PATH="${BACKUP_DIR}/prepare-zip-tools.sh"
 TAR_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Backup/prepare-tar-tools.sh"
@@ -185,15 +183,6 @@ run_as_app_user() {
 
 run_as_app_user_bash() {
   runuser -u "${USER_NAME}" -- bash -lc "$1"
-}
-
-install_update_command() {
-  local command_path="$1"
-
-  printf '#!/usr/bin/env bash\nREPO_DIR=%q REPO_BRANCH=%q exec bash %q "$@"\n' \
-    "${REPO_DIR}" "${REPO_BRANCH}" "${REPO_DIR}/${UPDATE_SCRIPT_RELATIVE_PATH}" > "${command_path}"
-
-  chmod 0755 "${command_path}"
 }
 
 find_first_available_package() {
@@ -291,7 +280,7 @@ ${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start wg-quick@wg0
 ${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart wg-quick@wg0
 ${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop wg-quick@wg0
 ${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u wg-quick@wg0 -n 80 --no-pager
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u opt-asa-cluster.mount -n 80 --no-pager
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u ${CLUSTER_MOUNT_UNIT//\\/\\\\} -n 80 --no-pager
 EOF
 chmod 0440 "${SUDOERS_FILE}"
 run_quiet visudo -cf "${SUDOERS_FILE}"
@@ -406,12 +395,9 @@ chown -R "${USER_NAME}:${GROUP_NAME}" "${WEBAPP_ROOT}"
 chown -R "${USER_NAME}:${GROUP_NAME}" "${GAME_SERVICE_DIR}"
 log_ok "Published web app to ${PUBLISH_DIR}."
 
-if [ -f "${REPO_DIR}/${UPDATE_SCRIPT_RELATIVE_PATH}" ]; then
-  install_update_command "${UPDATE_LINK_PATH}"
-  install_update_command "${SHORT_UPDATE_LINK_PATH}"
-  log_ok "Installed ${UPDATE_LINK_PATH} updater command."
-  log_ok "Installed ${SHORT_UPDATE_LINK_PATH} updater command."
-fi
+bash "${SOURCE_ROOT}/update.sh" --install node "${REPO_URL}" "${REPO_BRANCH}" "${SYSTEM_PACKAGES_FILE}" "${APP_URL}" \
+  "${UPDATE_LINK_PATH}" "${SHORT_UPDATE_LINK_PATH}"
+log_ok "Installed ${UPDATE_LINK_PATH} and ${SHORT_UPDATE_LINK_PATH} updater commands."
 
 run_quiet ln -sfn "${GAME_SERVICE_FILE}" "${SYSTEMD_GAME_SERVICE_FILE}"
 run_quiet systemctl daemon-reload

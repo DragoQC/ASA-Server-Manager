@@ -183,7 +183,7 @@ public sealed class InstallStateService(
 
         if (!File.Exists(InstallStateConstants.SteamCmdPath))
         {
-            throw new InvalidOperationException("SteamCMD install did not create /opt/asa/steam/steamcmd.sh.");
+            throw new InvalidOperationException("SteamCMD install did not create /opt/asa-node/steam/steamcmd.sh.");
         }
 
         return "Installed SteamCMD.";
@@ -469,7 +469,7 @@ public sealed class InstallStateService(
         {
             return new InstallToolState(
                 "SteamCMD",
-                "Downloads and updates the dedicated server files under /opt/asa/server.",
+                "Downloads and updates the dedicated server files under /opt/asa-node/server.",
                 "FAILED",
                 "null",
                 "Missing",
@@ -480,7 +480,7 @@ public sealed class InstallStateService(
         }
         return new InstallToolState(
             "SteamCMD",
-            "Downloads and updates the dedicated server files under /opt/asa/server.",
+            "Downloads and updates the dedicated server files under /opt/asa-node/server.",
             "OK",
             "Installed",
             null,

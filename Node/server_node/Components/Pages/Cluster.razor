@@ -115,7 +115,7 @@
                         </div>
 
                         <p class="mt-3 max-w-3xl text-sm leading-6 text-neutral-300">
-                            Current local WireGuard client configuration from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa/vpn/wg0.conf</code>. The system link points <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/wireguard/wg0.conf</code> to this file.
+                            Current local WireGuard client configuration from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa-node/vpn/wg0.conf</code>. The system link points <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/wireguard/wg0.conf</code> to this file.
                         </p>
 
                         <textarea value="@(_wireGuardConfigContent ?? string.Empty)"
@@ -178,7 +178,7 @@
                         </div>
 
                         <p class="mt-3 max-w-3xl text-sm leading-6 text-neutral-300">
-                            Current local NFS client config from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa/nfs/client.mount.conf</code>. Applying the NFS invite updates <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/fstab</code> from this saved file.
+                            Current local NFS client config from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa-node/nfs/client.mount.conf</code>. Applying the NFS invite updates <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/fstab</code> from this saved file.
                         </p>
 
                         <textarea value="@(_nfsClientConfigContent ?? string.Empty)"

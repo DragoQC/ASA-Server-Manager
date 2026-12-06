@@ -19,7 +19,7 @@
                 <div>
                     <h1 class="text-4xl font-semibold tracking-tight text-white md:text-5xl">Server config</h1>
                     <p class="mt-4 max-w-3xl text-base leading-7 text-neutral-300 md:text-lg">
-                        These are the live values from <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/server/asa.env</code>. If the file does not exist yet, built-in defaults are shown until you save.
+                        These are the live values from <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa-node/server/asa.env</code>. If the file does not exist yet, built-in defaults are shown until you save.
                     </p>
                     <p class="mt-3 max-w-3xl text-sm leading-6 text-neutral-400">
                         You can always come back later to update these values. Saving again will write the latest values back into <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">asa.env</code>.
@@ -163,7 +163,7 @@
         </p>
         <p>
             <strong class="text-white">Cluster ID</strong> is the shared identifier used by each clustered server so they can communicate with each other.
-            The cluster folder is set to <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa/cluster</code>, so if you build a cluster manually those files must be able to touch each other there.
+            The cluster folder is set to <code class="rounded bg-white/10 px-2 py-1 text-neutral-100">/opt/asa-node/cluster</code>, so if you build a cluster manually those files must be able to touch each other there.
         </p>
         <p>
             If you use the cluster helper and the control app, you normally do not need to touch cluster setup at all. We set up WireGuard, NFS, and pass the cluster folder to connected machines for you.

@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-CONFIG_FILE="/opt/asa/nfs/client.mount.conf"
+CONFIG_FILE="/opt/asa-node/nfs/client.mount.conf"
 FSTAB_FILE="/etc/fstab"
 
 if [ "${EUID}" -ne 0 ]; then

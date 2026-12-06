@@ -2,7 +2,7 @@ namespace server_node.Constants;
 
 public static class InstallStateConstants
 {
-    public const string BaseDirectoryPath = "/opt/asa";
+    public const string BaseDirectoryPath = "/opt/asa-node";
     public const string ClusterRootPath = BaseDirectoryPath + "/cluster";
     public const string NfsRootPath = BaseDirectoryPath + "/nfs";
     public const string ProtonRootPath = BaseDirectoryPath + "/proton";
@@ -26,5 +26,5 @@ public static class InstallStateConstants
     public const string WebAppServiceName = "asa-webapp";
     public const string WireGuardInterfaceName = "wg0";
     public const string WireGuardServiceName = "wg-quick@" + WireGuardInterfaceName;
-    public const string ClusterMountUnitName = "opt-asa-cluster.mount";
+    public const string ClusterMountUnitName = @"opt-asa\x2dnode-cluster.mount";
 }

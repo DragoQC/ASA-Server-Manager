@@ -101,25 +101,27 @@ It will:
 - install Linux deps
 - install latest `.NET SDK 10.0`
 - create user `asa_web_app`
-- prepare `/opt/asa`
+- prepare `/opt/asa-node`
 - clone ASA Server Manager and publish the Node project
 - create and start `asa-webapp.service`
-- prepare `/opt/asa/systemd/asa.service`
+- prepare `/opt/asa-node/systemd/asa.service`
 - symlink `/etc/systemd/system/asa.service`
 - grant limited sudo/systemctl access needed by the panel
 
 It does not auto-start the game server. It prepares the files and web app first.
 
+Run `update` inside the installed Node VM to pull and rebuild the Node panel.
+
 ## Runtime paths
 
-- web app publish: `/opt/asa/webapp/publish`
-- app DB: `/opt/asa/webapp/publish/Data/asa-manager.db`
-- server env: `/opt/asa/server/asa.env`
-- proton env: `/opt/asa/proton/proton.env`
-- start script: `/opt/asa/start-asa.sh`
-- service template: `/opt/asa/systemd/asa.service`
+- web app publish: `/opt/asa-node/webapp/publish`
+- app DB: `/opt/asa-node/data/asa-manager.db`
+- server env: `/opt/asa-node/server/asa.env`
+- proton env: `/opt/asa-node/proton/proton.env`
+- start script: `/opt/asa-node/start-asa.sh`
+- service template: `/opt/asa-node/systemd/asa.service`
 - live systemd link: `/etc/systemd/system/asa.service`
-- game config dir: `/opt/asa/server/ShooterGame/Saved/Config/WindowsServer`
+- game config dir: `/opt/asa-node/server/ShooterGame/Saved/Config/WindowsServer`
 
 ## Web routes
 

@@ -2,7 +2,7 @@ namespace server_node.Constants;
 
 public static class ServerConfigConstants
 {
-    public const string EnvFilePath = "/opt/asa/server/asa.env";
+    public const string EnvFilePath = InstallStateConstants.ServerRootPath + "/asa.env";
     public const string MapNameEnvKey = "MAP_NAME";
     public const string ServerNameEnvKey = "SERVER_NAME";
     public const string MaxPlayersEnvKey = "MAX_PLAYERS";

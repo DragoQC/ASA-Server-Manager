@@ -2,10 +2,10 @@
 
 set -e
 # Load the runtime variables used by this script from the generated env files.
-source /opt/asa/server/asa.env
-source /opt/asa/proton/proton.env
+BASE_DIR="/opt/asa-node"
+source "$BASE_DIR/server/asa.env"
+source "$BASE_DIR/proton/proton.env"
 
-BASE_DIR="/opt/asa"
 SERVER_FILES_DIR="$BASE_DIR/server"
 STEAMCMD_DIR="$BASE_DIR/steam"
 PROTON_VERSION="${PROTON_VERSION:-}"

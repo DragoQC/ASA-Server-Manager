@@ -97,7 +97,7 @@ It will:
 
 - install the base Linux dependencies needed by the app
 - install the required `.NET 10` SDK/runtime pieces
-- prepare the `/opt/asa-control` runtime folders
+- prepare the `/opt/asa-controller` runtime folders
 - clone and publish the manager web app
 - create the `systemd` service for the control app
 - start the app for you
@@ -218,7 +218,7 @@ setup-asa-server-controller.sh
 What it does:
 
 - creates `asa_manager_web_app`
-- prepares `/opt/asa-control`
+- prepares `/opt/asa-controller`
 - installs base Linux deps
 - installs the `.NET 10` SDK
 - clones ASA Server Manager
@@ -228,12 +228,12 @@ What it does:
 
 Default runtime layout:
 
-- `/opt/asa-control/webapp/src`
-- `/opt/asa-control/webapp/publish`
-- `/opt/asa-control/data`
+- `/opt/asa-controller/webapp/src`
+- `/opt/asa-controller/webapp/publish`
+- `/opt/asa-controller/data`
 - `/etc/systemd/system/asa-webapp.service`
 
-Updater command after install:
+Updater command after install (run as root or a member of the `sudo` group):
 
 - `update`
 - `update-asa-server-controller`

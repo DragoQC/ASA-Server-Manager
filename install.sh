@@ -52,11 +52,7 @@ if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
 fi
 
 # When run with bash -c, the launcher has no checkout beside it.
-if [[ -z "${REPO_URL:-}" ]]; then
-  printf 'Set REPO_URL to the ASA Server Manager Git URL when running the downloaded installer.\n' >&2
-  exit 1
-fi
-
+export REPO_URL="${REPO_URL:-https://github.com/DragoQC/ASA-Server-Manager.git}"
 checkout="$(mktemp -d)"
 trap 'rm -rf -- "$checkout"' EXIT
 git clone --quiet --depth 1 --branch "${REPO_BRANCH:-main}" -- "$REPO_URL" "$checkout"

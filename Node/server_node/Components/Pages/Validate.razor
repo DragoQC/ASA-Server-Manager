@@ -129,19 +129,19 @@
                 InstallStateService.HasSteamInstall()),
             CreateCheck(
                 title: "Start script",
-                description: "Checks whether /opt/asa/start-asa.sh is present.",
+                description: "Checks whether /opt/asa-node/start-asa.sh is present.",
                 File.Exists(InstallStateConstants.StartScriptPath)),
             CreateCheck(
                 title: "asa.service",
-                description: "Checks whether /opt/asa/systemd/asa.service is present.",
+                description: "Checks whether /opt/asa-node/systemd/asa.service is present.",
                 File.Exists(InstallStateConstants.ServiceFilePath)),
             CreateCheck(
                 title: "proton.env",
-                description: "Checks whether /opt/asa/proton/proton.env is present.",
+                description: "Checks whether /opt/asa-node/proton/proton.env is present.",
                 File.Exists(ProtonConfigConstants.ProtonEnvFilePath)),
             CreateCheck(
                 title: "asa.env",
-                description: "Checks whether /opt/asa/server/asa.env is present.",
+                description: "Checks whether /opt/asa-node/server/asa.env is present.",
                 File.Exists(ServerConfigConstants.EnvFilePath))
         ];
     }

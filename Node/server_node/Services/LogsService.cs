@@ -56,7 +56,7 @@ public sealed class LogsService(InstallStateService installStateService)
                 !IsUnavailable(wireGuardJournalContent)),
             new LogSectionSnapshot(
                 "NFS journal",
-                "Recent journalctl output for opt-asa-cluster.mount.",
+                $"Recent journalctl output for {InstallStateConstants.ClusterMountUnitName}.",
                 nfsJournalContent,
                 !IsUnavailable(nfsJournalContent)),
             DateTimeOffset.UtcNow);

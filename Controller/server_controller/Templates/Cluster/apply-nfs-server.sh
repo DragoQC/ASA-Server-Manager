@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-SERVER_CONFIG_PATH="${SERVER_CONFIG_PATH:-/opt/asa-control/nfs/exports.conf}"
+SERVER_CONFIG_PATH="${SERVER_CONFIG_PATH:-/opt/asa-controller/nfs/exports.conf}"
 SYSTEM_EXPORTS_PATH="${SYSTEM_EXPORTS_PATH:-/etc/exports}"
 NFS_SERVICE_NAME="${NFS_SERVICE_NAME:-nfs-server}"
 SYSTEMCTL_BIN="${SYSTEMCTL_BIN:-/usr/bin/systemctl}"

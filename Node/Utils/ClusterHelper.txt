@@ -4,5 +4,5 @@ Run on host :
 	chmod -R 775 /var/lib/asa-cluster
 
 Pass your new folder to your 2 lxc : 
-	pct set 100 -mp0 /var/lib/asa-cluster,mp=/opt/asa/cluster
-	pct set 101 -mp0 /var/lib/asa-cluster,mp=/opt/asa/cluster
+	pct set 100 -mp0 /var/lib/asa-cluster,mp=/opt/asa-node/cluster
+	pct set 101 -mp0 /var/lib/asa-cluster,mp=/opt/asa-node/cluster

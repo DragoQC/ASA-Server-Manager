@@ -2,7 +2,7 @@ namespace server_node.Constants;
 
 public static class GameConfigConstants
 {
-	public const string WindowsServerConfigRootPath = "/opt/asa/server/ShooterGame/Saved/Config/WindowsServer";
-	public const string GameIniPath = "/opt/asa/server/ShooterGame/Saved/Config/WindowsServer/Game.ini";
-	public const string GameUserSettingsIniPath = "/opt/asa/server/ShooterGame/Saved/Config/WindowsServer/GameUserSettings.ini";
+	public const string WindowsServerConfigRootPath = InstallStateConstants.ServerRootPath + "/ShooterGame/Saved/Config/WindowsServer";
+	public const string GameIniPath = WindowsServerConfigRootPath + "/Game.ini";
+	public const string GameUserSettingsIniPath = WindowsServerConfigRootPath + "/GameUserSettings.ini";
 }

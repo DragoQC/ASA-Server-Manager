@@ -18,19 +18,46 @@ Run these commands as **root** on Debian 13:
 
 ```bash
 apt update && apt upgrade -y && apt install -y curl git ca-certificates
-repo=DragoQC/ASA_Server_Manager; installer="$(curl -fsSL "https://raw.githubusercontent.com/${repo}/main/install.sh")" && REPO_URL="https://github.com/${repo}.git" bash -c "$installer"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/DragoQC/ASA-Server-Manager/main/install.sh)"
 ```
 
-The download command will work once this repository is published as `DragoQC/ASA_Server_Manager` on `main`. From an existing checkout, run `sudo bash install.sh`.
+The installer prompts you to choose what to install. From an existing checkout, run `bash install.sh` as root.
 
-The installer prompts you to choose what to install. Use one role per host or container. Once installed, run `sudo update` to update that installation.
+## Install from a Proxmox Host
+
+Run this in the **Proxmox node's root shell**:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/DragoQC/ASA-Server-Manager/main/instal_on_host.sh)"
+```
+
+The wizard asks for Node or Controller, then shows how much space is free on each eligible storage. The recommended disk size is prefilled and can be changed. DHCP is the default; **Advanced** lets you set the VM ID, hostname, CPU, RAM, VLAN, and static IPv4 address, gateway, and DNS.
+
+After you confirm, it downloads and verifies the Debian 13 cloud image or reuses its verified cache, creates a new VM, and runs the selected installer in the guest. Select your map and finish the ARK game setup in the Node panel.
+
+The VM needs internet access. For SSH access as `debian`, set `ASA_SSH_PUBLIC_KEY_FILE` to an OpenSSH public key file on the Proxmox host before running the wizard. Without a key, use the Proxmox guest agent for shell commands. If setup fails, the VM is kept and the installer log is at `/var/log/asa-provision.log` in the guest.
+
+### How much disk space?
+
+The [Steam dedicated server manifest](https://api.steamcmd.net/v1/info/2430930) for build `27074209` (December 2, 2026) reported **11.5 GiB installed**, including the Windows redistributables. The official maps share this download; their saves and any extra mods grow separately. The project's current published panels use about **42 MiB for Node** and **39 MiB for Controller**, before Debian, .NET, and Proton.
+
+| Setup | Suggested VM disk | What it covers |
+| --- | ---: | --- |
+| Node | **40 GiB** | 12 GiB game files, 8 GiB Debian and tools, 12 GiB update staging, and 8 GiB saves and logs |
+| Controller | **12 GiB** | Debian, the panel, updates, and data |
+
+You can choose less than the suggested size as long as the Debian image fits. Add more space if you plan to keep backups or run substantial mods.
+
+## Update
+
+Run `update` inside the VM as root or a member of the `sudo` group. It pulls the installed role's Git source and rebuilds that panel. It doesn't update the other role or reinstall ARK. A test install bundled from a local-only Git checkout stays on that snapshot.
 
 ## Install Options
 
-| Role | What it does | Default web port |
-| --- | --- | --- |
-| [Node](Node/) | Runs on a game server host and manages one ARK server. | `8000` |
-| [Controller](Controller/) | Provides a central panel for managing multiple Nodes. | `8010` |
+| Role | What it does | Install directory | Default web port |
+| --- | --- | --- | --- |
+| [Node](Node/) | Runs on a game server host and manages one ARK server. | `/opt/asa-node` | `8000` |
+| [Controller](Controller/) | Provides a central panel for managing multiple Nodes. | `/opt/asa-controller` | `8010` |
 
 The application projects are in `Node/server_node/` and `Controller/server_controller/`.
 

@@ -25,11 +25,7 @@
 
 ## One-line install
 
-From the root of the [ASA Server Manager repository](../), run:
-
-```bash
-sudo bash install.sh node
-```
+Run the shared [ASA Server Manager installer](../README.md#quick-install) and select **Node**.
 
 After install:
 

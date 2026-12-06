@@ -89,11 +89,7 @@ Short version:
 
 ## Quick Install
 
-From the root of the [ASA Server Manager repository](../), run:
-
-```bash
-sudo bash install.sh controller
-```
+Run the shared [ASA Server Manager installer](../README.md#quick-install) and select **Controller**.
 
 ## What The Installer Does
 

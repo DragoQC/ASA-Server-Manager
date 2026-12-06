@@ -6,8 +6,6 @@ usage() {
   printf '%s\n' 'Usage: bash install.sh [node|controller] [--verbose]'
 }
 
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
 case "${1:-}" in
   -h|--help)
     usage
@@ -44,6 +42,22 @@ case "${1:-}" in
 esac
 
 case "$role" in
-  node) exec bash "$script_dir/Node/setup-server-webapp.sh" "$@" ;;
-  controller) exec bash "$script_dir/Controller/setup-asa-server-controller.sh" "$@" ;;
+  node) setup_script="Node/setup-server-webapp.sh" ;;
+  controller) setup_script="Controller/setup-asa-server-controller.sh" ;;
 esac
+
+if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  exec bash "$script_dir/$setup_script" "$@"
+fi
+
+# When run with bash -c, the launcher has no checkout beside it.
+if [[ -z "${REPO_URL:-}" ]]; then
+  printf 'Set REPO_URL to the ASA Server Manager Git URL when running the downloaded installer.\n' >&2
+  exit 1
+fi
+
+checkout="$(mktemp -d)"
+trap 'rm -rf -- "$checkout"' EXIT
+git clone --quiet --depth 1 --branch "${REPO_BRANCH:-main}" -- "$REPO_URL" "$checkout"
+bash "$checkout/$setup_script" "$@"

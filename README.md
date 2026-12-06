@@ -33,7 +33,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/DragoQC/ASA-Server-Manag
 
 The wizard asks for Node or Controller, then shows how much space is free on each eligible storage. The recommended disk size is prefilled and can be changed. DHCP is the default; **Advanced** lets you set the VM ID, hostname, CPU, RAM, VLAN, and static IPv4 address, gateway, and DNS.
 
-After you confirm, it downloads and verifies the Debian 13 cloud image or reuses its verified cache, creates a new VM, and runs the selected installer in the guest. Select your map and finish the ARK game setup in the Node panel.
+After you confirm, it checks the `local` ISO storage (or another active ISO storage if `local` is unavailable) for the Debian 13 cloud image, `debian-13-genericcloud-amd64.qcow2`. If needed, it downloads and verifies the image and caches it in `.asa-server-manager` in the same ISO directory. The wizard then creates the VM and runs the selected installer inside it. Select your map and finish the ARK game setup in the Node panel.
 
 The Proxmox host does not need Git. The Debian VM needs internet access and installs Git inside the guest to download and update ASA Server Manager.
 

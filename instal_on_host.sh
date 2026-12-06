@@ -14,7 +14,6 @@ readonly CONTROLLER_GIB=12
 readonly IMAGE_GIB=3
 readonly IMAGE_NAME="debian-13-genericcloud-amd64.qcow2"
 readonly IMAGE_URL="https://cloud.debian.org/images/cloud/trixie/latest"
-readonly CACHE_DIR="/var/cache/asa-server-manager"
 readonly GUEST_STATE="/var/lib/asa-bootstrap"
 readonly GUEST_LOG="/var/log/asa-provision.log"
 
@@ -62,38 +61,59 @@ cleanup() {
   if [[ -n "${work_dir:-}" ]]; then
     rm -rf -- "$work_dir"
   fi
-  if ((status != 0)) && [[ -n "${created_vm:-}" ]]; then
+  if ((status == 0)); then
+    return
+  fi
+  if [[ -n "${created_vm:-}" ]]; then
     printf '\nProvisioning stopped during %s. VM %s was kept for inspection.\n' "$stage" "$vmid" >&2
-    printf 'Check the VM console and %s inside the guest.\n' "$GUEST_LOG" >&2
+    if [[ -n "${started_vm:-}" ]]; then
+      printf 'Check the VM console and %s inside the guest.\n' "$GUEST_LOG" >&2
+    fi
+  else
+    if [[ -n "${seed_path:-}" ]]; then
+      rm -f -- "$seed_path"
+    fi
+    printf '\nProvisioning stopped during %s. No VM was created.\n' "$stage" >&2
   fi
 }
 
 cache_image() (
-  local image="${CACHE_DIR}/${IMAGE_NAME}" checksum="${CACHE_DIR}/${IMAGE_NAME}.sha512"
-  local download_dir hash
-  flock -x 9
+  local iso_dir="$1" cache_dir="$1/.asa-server-manager"
+  local image="${cache_dir}/${IMAGE_NAME}" checksum="${cache_dir}/${IMAGE_NAME}.sha512"
+  local cache_lock download_dir hash
+
+  mkdir -p -- "$cache_dir" || fail "Cannot create the Debian image cache at ${cache_dir}."
+  exec {cache_lock}<>"$cache_dir/image.lock" || fail "Cannot open the lock for ${cache_dir}."
+  flock -x "$cache_lock" || fail "Cannot lock the Debian image cache."
 
   if [[ -f "$image" && -f "$checksum" ]] &&
-     (cd -- "$CACHE_DIR" && sha512sum --check --status "$(basename -- "$checksum")"); then
+     (cd -- "$cache_dir" && sha512sum --check --status "$(basename -- "$checksum")"); then
     printf 'Using cached Debian 13 image.\n' >&2
     printf '%s\n' "$image"
     return
   fi
 
-  printf 'Downloading Debian 13 cloud image from Debian.\n' >&2
-  download_dir="$(mktemp -d "${CACHE_DIR}/download.XXXXXXXX")"
+  download_dir="$(mktemp -d "${cache_dir}/download.XXXXXXXX")"
   trap 'rm -rf -- "$download_dir"' EXIT
   curl -fsSL --retry 3 "$IMAGE_URL/SHA512SUMS" -o "$download_dir/SHA512SUMS"
   hash="$(awk -v image="$IMAGE_NAME" '$2 == image || $2 == "*" image {print $1; exit}' "$download_dir/SHA512SUMS")"
   [[ "$hash" =~ ^[[:xdigit:]]{128}$ ]] || fail "Debian did not publish a checksum for ${IMAGE_NAME}."
-  curl -fL --retry 3 "$IMAGE_URL/$IMAGE_NAME" -o "$download_dir/$IMAGE_NAME"
   printf '%s  %s\n' "$hash" "$IMAGE_NAME" > "$download_dir/checksum"
+  if [[ -f "$iso_dir/$IMAGE_NAME" ]] &&
+     (cd -- "$iso_dir" && sha512sum --check --status "$download_dir/checksum"); then
+    printf 'Using the existing Debian 13 cloud image in %s.\n' "$iso_dir" >&2
+    printf '%s\n' "$iso_dir/$IMAGE_NAME"
+    return
+  fi
+
+  printf 'Downloading Debian 13 cloud image to %s.\n' "$cache_dir" >&2
+  curl -fL --retry 3 "$IMAGE_URL/$IMAGE_NAME" -o "$download_dir/$IMAGE_NAME"
   (cd -- "$download_dir" && sha512sum --check --status checksum) ||
     fail "Debian image checksum mismatch. Run the wizard again to retry the download."
   mv -f -- "$download_dir/$IMAGE_NAME" "$image"
   mv -f -- "$download_dir/checksum" "$checksum"
   printf '%s\n' "$image"
-) 9<>"$CACHE_DIR/image.lock"
+)
 
 write_guest_bootstrap() {
   printf 'repo_url=%q\nbranch=%q\nrole=%q\nport=%q\n' "$repo_url" "$branch" "$role" "$port"
@@ -101,7 +121,7 @@ write_guest_bootstrap() {
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 state=/var/lib/asa-bootstrap
-exec >> /var/log/asa-provision.log 2>&1
+exec > >(tee -a /var/log/asa-provision.log) 2>&1
 rm -f -- "$state/exit-code"
 trap 'status=$?; printf "%s\n" "$status" > "$state/exit-code.tmp"; mv "$state/exit-code.tmp" "$state/exit-code"' EXIT
 
@@ -281,15 +301,22 @@ dialog --title 'Confirm VM creation' --defaultno --yesno \
   "Create ${vm_name} (${vmid})?\n\nRole: ${role}\nDebian 13   ${cores} vCPU   $((memory / 1024)) GiB RAM\nDisk: ${disk} GiB on ${storage} (${recommended} GiB recommended)\nNetwork: ${bridge} — ${network_note}\nPanel port: ${port}   Cloud-init media: ${iso_storage}\nGuest source: branch ${branch}" \
   19 76 || exit 0
 
+stage='locating ISO storage'
 trap cleanup EXIT
-work_dir="$(mktemp -d)"
+iso_inventory="$(storage_inventory iso)"
+awk -F '\t' -v store="$iso_storage" '$1 == store {found = 1} END {exit !found}' <<< "$iso_inventory" ||
+  fail "ISO storage ${iso_storage} is no longer active."
+seed_id="$(cat /proc/sys/kernel/random/uuid)"
+seed_volume="${iso_storage}:iso/asa-${vmid}-${seed_id}.iso"
+seed_path="$(pvesm path "$seed_volume")"
+
 stage='preparing the Debian image'
-image="$(cache_image)"
+image="$(cache_image "$(dirname -- "$seed_path")")"
 
 stage='preparing cloud-init'
+work_dir="$(mktemp -d)"
 seed_dir="$work_dir/seed"
 mkdir -- "$seed_dir"
-seed_id="$(cat /proc/sys/kernel/random/uuid)"
 mac_bytes="${seed_id//-/}"
 mac="02:${mac_bytes:0:2}:${mac_bytes:2:2}:${mac_bytes:4:2}:${mac_bytes:6:2}:${mac_bytes:8:2}"
 nic="virtio=${mac},bridge=${bridge}"
@@ -337,15 +364,14 @@ CLOUD_CONFIG
 } > "$seed_dir/user-data"
 genisoimage -quiet -output "$work_dir/seed.iso" -volid cidata -joliet -rock "$seed_dir"
 
-seed_volume="${iso_storage}:iso/asa-${vmid}-${seed_id}.iso"
-seed_path="$(pvesm path "$seed_volume")"
-mkdir -p -- "$(dirname -- "$seed_path")"
+iso_inventory="$(storage_inventory iso)"
+awk -F '\t' -v store="$iso_storage" '$1 == store {found = 1} END {exit !found}' <<< "$iso_inventory" ||
+  fail "ISO storage ${iso_storage} is no longer active."
 install -m 0644 -- "$work_dir/seed.iso" "$seed_path"
 
 inventory="$(storage_inventory images)"
 available="$(awk -F '\t' -v store="$storage" '$1 == store {print $3}' <<< "$inventory")"
 if [[ ! "$available" =~ ^[0-9]+$ ]] || ((available < disk * GIB)); then
-  rm -f -- "$seed_path"
   fail "${storage} no longer has ${disk} GiB free. Run the wizard again to choose storage."
 fi
 
@@ -353,7 +379,6 @@ stage='creating the VM'
 printf 'Creating %s on %s.\n' "$vm_name" "$storage"
 if ! qm create "$vmid" --name "$vm_name" --ostype l26 --cpu host --cores "$cores" --memory "$memory" \
   --balloon 0 --net0 "$nic" --scsihw virtio-scsi-pci --serial0 socket --vga serial0 --agent enabled=1; then
-  rm -f -- "$seed_path"
   fail "Proxmox could not create VM ${vmid}; check for an ID collision or configuration error."
 fi
 created_vm=1
@@ -365,6 +390,7 @@ qm set "$vmid" --boot order=scsi0 --ide2 "${seed_volume},media=cdrom"
 stage="installing ${role} inside the guest"
 printf 'Starting VM %s. Waiting for Debian and the %s installer (up to 20 minutes).\n' "$vmid" "$role"
 qm start "$vmid"
+started_vm=1
 deadline=$((SECONDS + 1200))
 guest_status=''
 while ((SECONDS < deadline)); do

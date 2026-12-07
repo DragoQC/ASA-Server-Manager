@@ -91,8 +91,8 @@ public sealed class InstallStateService(
             InstallWorkspaceSnapshot snapshot = await LoadAsync(cancellationToken);
 
             _toastService.ShowInfo("Installing Proton...", "Install");
-            string protonMessage = await _protonInstallService.UpdateAsync(null, cancellationToken);
-            _toastService.ShowSuccess("Proton install finished.", "Install");
+            string protonMessage = await _protonInstallService.EnsureInstalledAsync(cancellationToken);
+            _toastService.ShowSuccess(protonMessage, "Install");
             await _adminInstallStateHubService.BroadcastProgressAsync(
                 new InstallProgressSnapshot("install-all", "proton", "Completed", protonMessage, DateTimeOffset.UtcNow),
                 cancellationToken);

@@ -28,10 +28,12 @@ The installer prompts you to choose what to install. From an existing checkout, 
 Run this in the **Proxmox node's root shell**:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/DragoQC/ASA-Server-Manager/main/instal_on_host.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/DragoQC/ASA-Server-Manager/main/install_on_host.sh)"
 ```
 
 The wizard asks for Node or Controller, then shows how much space is free on each eligible storage. The recommended disk size is prefilled and can be changed. DHCP is the default; **Advanced** lets you set the VM ID, hostname, CPU, RAM, VLAN, and static IPv4 address, gateway, and DNS.
+
+Press **Enter** to accept a choice, or press **Tab** to move between **OK**, **Back**, and **Cancel**. Back keeps your entries. On the final review screen, select **OK** to create the VM.
 
 After you confirm, it checks the `local` ISO storage (or another active ISO storage if `local` is unavailable) for the Debian 13 cloud image, `debian-13-genericcloud-amd64.qcow2`. If needed, it downloads and verifies the image and caches it in `.asa-server-manager` in the same ISO directory. The wizard then creates the VM and runs the selected installer inside it. Select your map and finish the ARK game setup in the Node panel.
 

@@ -53,7 +53,7 @@
         new LogSectionSnapshot("Service status", "Live systemctl status output for asa.service.", "Loading...", false),
         new LogSectionSnapshot("Web app journal", "Recent journalctl output for asa-webapp.", "Loading...", false),
         new LogSectionSnapshot("WireGuard journal", "Recent journalctl output for wg-quick@wg0.", "Loading...", false),
-        new LogSectionSnapshot("NFS journal", $"Recent journalctl output for {InstallStateConstants.ClusterMountUnitName}.", "Loading...", false),
+        new LogSectionSnapshot("NFS journal", "Recent NFS mount attempts and results.", "Loading...", false),
         DateTimeOffset.UtcNow);
     private CancellationTokenSource? _refreshLoopCancellationTokenSource;
     private bool _isRefreshing;

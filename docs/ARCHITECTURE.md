@@ -26,7 +26,7 @@ The [root installer](../install.sh) selects Node or Controller and delegates to 
 
 The existing VPN invitation flow uses WireGuard, and the cluster sharing flow uses NFS. These support managed setups; neither package is part of the base Node package list. Optional setup actions should explain their dependencies and effects before making system changes. Whether to support other Controller-to-Node enrollment paths is still open.
 
-**Current gap:** The [base Node installer](../Node/setup-server-webapp.sh) still creates or replaces `/etc/wireguard/wg0.conf` with a symlink and enables the cluster mount timer before the user opts in. Review those side effects when working on optional setup, including preserving any existing host WireGuard config.
+Installing the Node cluster client tools does not start WireGuard or the NFS mount timer. The VPN invite saves the Node configuration and starts WireGuard. The NFS invite writes the mount entry and enables the retry timer.
 
 ## Frontend assets
 

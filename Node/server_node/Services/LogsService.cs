@@ -14,28 +14,31 @@ public sealed class LogsService(InstallStateService installStateService)
 
         CommandResult statusResult = await RunCommandAsync(
             SystemCommandConstants.SudoPath,
-            [SystemCommandConstants.SystemctlPath, "status", "asa", "--no-pager", "--full"],
+            ["-n", SystemCommandConstants.SystemctlPath, "status", "asa", "--no-pager", "--full"],
             cancellationToken);
 
         CommandResult wireGuardJournalResult = await RunCommandAsync(
             SystemCommandConstants.SudoPath,
-            [SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.WireGuardServiceName, "-n", "80", "--no-pager"],
+            ["-n", SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.WireGuardServiceName, "-n", "80", "--no-pager"],
             cancellationToken);
 
         CommandResult webAppJournalResult = await RunCommandAsync(
             SystemCommandConstants.SudoPath,
-            [SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.WebAppServiceName, "-n", "80", "--no-pager"],
+            ["-n", SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.WebAppServiceName, "-n", "80", "--no-pager"],
             cancellationToken);
 
         CommandResult nfsJournalResult = await RunCommandAsync(
             SystemCommandConstants.SudoPath,
-            [SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.ClusterMountUnitName, "-n", "80", "--no-pager"],
+            ["-n", SystemCommandConstants.JournalctlPath, "-u", InstallStateConstants.ClusterMountServiceName,
+                "-u", InstallStateConstants.ClusterMountUnitName, "-n", "80", "--no-pager"],
             cancellationToken);
 
         string statusContent = GetContentOrUnavailable(statusResult.Output);
         string webAppJournalContent = GetWebAppContentOrUnavailable(webAppJournalResult.Output);
         string wireGuardJournalContent = GetContentOrUnavailable(wireGuardJournalResult.Output);
-        string nfsJournalContent = GetContentOrUnavailable(nfsJournalResult.Output);
+        string nfsJournalContent = nfsJournalResult.ExitCode == 0
+            ? GetContentOrUnavailable(nfsJournalResult.Output)
+            : $"Could not read the NFS mount retry journal. {nfsJournalResult.Output}".TrimEnd();
 
         return new AsaLogsSnapshot(
             serviceStatus,
@@ -56,9 +59,9 @@ public sealed class LogsService(InstallStateService installStateService)
                 !IsUnavailable(wireGuardJournalContent)),
             new LogSectionSnapshot(
                 "NFS journal",
-                $"Recent journalctl output for {InstallStateConstants.ClusterMountUnitName}.",
+                "Recent NFS mount attempts and results.",
                 nfsJournalContent,
-                !IsUnavailable(nfsJournalContent)),
+                nfsJournalResult.ExitCode == 0 && !IsUnavailable(nfsJournalContent)),
             DateTimeOffset.UtcNow);
     }
 

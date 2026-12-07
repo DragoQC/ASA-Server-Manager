@@ -7,6 +7,27 @@ if [ "${EUID}" -ne 0 ]; then
   exit 1
 fi
 
+if [[ "${1:-}" == --link-wireguard && $# == 1 ]]; then
+  config="/opt/asa-node/vpn/wg0.conf"
+  system_config="/etc/wireguard/wg0.conf"
+  if [[ ! -s "$config" ]]; then
+    echo "No saved WireGuard config. Apply the VPN invite from Controller first." >&2
+    exit 1
+  fi
+  if [[ "$(readlink -- "$system_config" || true)" != "$config" ]]; then
+    if [[ -e "$system_config" || -L "$system_config" ]]; then
+      echo "${system_config} already exists. Move it before using ASA Server Manager's WireGuard configuration." >&2
+      exit 1
+    fi
+    if [[ ! -d /etc/wireguard ]]; then
+      install -d -m 0700 -- /etc/wireguard
+    fi
+    ln -sT -- "$config" "$system_config"
+  fi
+  exit 0
+fi
+[[ $# == 0 ]] || exit 1
+
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update

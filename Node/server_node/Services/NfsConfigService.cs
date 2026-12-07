@@ -26,6 +26,11 @@ public sealed class NfsConfigService(
             throw new ArgumentException("NFS invite URL must be a valid absolute http or https URL.");
         }
 
+        if (!File.Exists(InstallStateConstants.WireGuardConfigFilePath))
+        {
+            throw new InvalidOperationException("Apply the VPN invite from Controller before claiming the NFS invite.");
+        }
+
         HttpClient client = _httpClientFactory.CreateClient();
         NfsShareInviteResponse? response = await client.GetFromJsonAsync<NfsShareInviteResponse>(inviteUri, cancellationToken);
         if (response is null)
@@ -40,8 +45,8 @@ public sealed class NfsConfigService(
         Directory.CreateDirectory(InstallStateConstants.NfsRootPath);
         await File.WriteAllTextAsync(InstallStateConstants.NfsClientConfigFilePath, clientConfig, cancellationToken);
 
-        string clusterDir = await _serverConfigService.UpdateClusterDirAsync(mountPath, cancellationToken);
         string fstabMessage = await _installStateService.ApplyNfsClientConfigAsync(cancellationToken);
+        string clusterDir = await _serverConfigService.UpdateClusterDirAsync(mountPath, cancellationToken);
         string restartMessage = await _installStateService.RestartAsaIfRunningAsync(cancellationToken);
 
         return $"NFS client configuration saved. Cluster dir set to {clusterDir}. {fstabMessage} {restartMessage}";

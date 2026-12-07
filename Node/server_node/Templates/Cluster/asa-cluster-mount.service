@@ -1,8 +1,10 @@
 [Unit]
 Description=Retry mounting ASA cluster share
 After=network-online.target wg-quick@wg0.service rpc-statd.service
-Wants=network-online.target wg-quick@wg0.service rpc-statd.service
+Wants=network-online.target rpc-statd.service
+ConditionFileNotEmpty=/opt/asa-node/nfs/client.mount.conf
+ConditionFileNotEmpty=/etc/wireguard/wg0.conf
 
 [Service]
 Type=oneshot
-ExecStart=/opt/asa-node/nfs/mount-cluster-share.sh
+ExecStart=/usr/local/lib/asa-server-manager/node/cluster/mount-cluster-share.sh

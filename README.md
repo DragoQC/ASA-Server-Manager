@@ -39,7 +39,7 @@ After you confirm, it checks the `local` ISO storage (or another active ISO stor
 
 The Proxmox host does not need Git. The Debian VM needs internet access and installs Git inside the guest to download and update ASA Server Manager.
 
-For SSH access as `debian`, set `ASA_SSH_PUBLIC_KEY_FILE` to an OpenSSH public key file on the Proxmox host before running the wizard. Without a key, use the Proxmox guest agent for shell commands. If setup fails, the VM is kept and the installer log is at `/var/log/asa-provision.log` in the guest.
+The Proxmox VM console opens a root shell automatically. To connect directly to the VM over SSH on port 22, use `root` and the eight-character password printed in the Proxmox shell at the end of setup. To also give the `debian` user key-based SSH access, set `ASA_SSH_PUBLIC_KEY_FILE` before running the wizard. If setup fails, the VM is kept and the installer log is at `/var/log/asa-provision.log` in the guest.
 
 ### How much disk space?
 
@@ -55,6 +55,16 @@ You can choose less than the suggested size as long as the Debian image fits. Ad
 ## Update
 
 Run `update` inside the VM as root or a member of the `sudo` group. It pulls the installed role's Git source and rebuilds that panel. It doesn't update the other role or reinstall ARK.
+
+If your Node was installed before the cluster retry fix, run the following once inside the Node VM as root. This refreshes the installed cluster units, helpers, and sudo policy, then updates the panel:
+
+```bash
+checkout="$(mktemp -d)"
+git clone --depth 1 https://github.com/DragoQC/ASA-Server-Manager.git "$checkout" \
+  && bash "$checkout/Node/setup-server-webapp.sh" --repair-cluster \
+  && update
+rm -rf -- "$checkout"
+```
 
 ## Install Options
 

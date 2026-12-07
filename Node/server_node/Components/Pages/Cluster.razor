@@ -59,7 +59,7 @@
                 }
 
                 <p class="text-sm leading-6 text-neutral-300">
-                    This installs the WireGuard and NFS client packages only. After that, use the invite links below to fetch the real VPN and NFS config from the control app.
+                    This installs the WireGuard and NFS client packages. Apply the VPN invite first to configure and start WireGuard, then apply the NFS invite to set up the shared cluster folder.
                 </p>
             </div>
         </section>
@@ -115,7 +115,7 @@
                         </div>
 
                         <p class="mt-3 max-w-3xl text-sm leading-6 text-neutral-300">
-                            Current local WireGuard client configuration from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa-node/vpn/wg0.conf</code>. The system link points <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/wireguard/wg0.conf</code> to this file.
+                            Current local WireGuard client configuration from <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/opt/asa-node/vpn/wg0.conf</code>. Applying a VPN invite links <code class="rounded bg-white/10 px-2 py-1 text-neutral-200">/etc/wireguard/wg0.conf</code> to this file and starts WireGuard.
                         </p>
 
                         <textarea value="@(_wireGuardConfigContent ?? string.Empty)"

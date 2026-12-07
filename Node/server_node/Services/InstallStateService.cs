@@ -343,8 +343,14 @@ public sealed class InstallStateService(
 
     public async Task<string> EnableAndRestartWireGuardAsync(CancellationToken cancellationToken = default)
     {
+        await RunProcessAsync(
+            SystemCommandConstants.SudoPath,
+            ["-n", InstallStateConstants.PrepareClusterClientScriptPath, "--link-wireguard"],
+            cancellationToken);
+
+        string restartMessage = await RestartWireGuardAsync(cancellationToken);
         await EnableWireGuardAsync(cancellationToken);
-        return await RestartWireGuardAsync(cancellationToken);
+        return restartMessage;
     }
 
     public async Task<string> ApplyNfsClientConfigAsync(CancellationToken cancellationToken = default)

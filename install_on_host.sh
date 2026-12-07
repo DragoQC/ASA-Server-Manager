@@ -289,8 +289,10 @@ rm -f -- "$state/exit-code"
 trap 'status=$?; printf "%s\n" "$status" > "$state/exit-code.tmp"; mv "$state/exit-code.tmp" "$state/exit-code"' EXIT
 
 apt-get -o Acquire::Retries=3 update
-apt-get -o Acquire::Retries=3 install -y ca-certificates curl git qemu-guest-agent
+apt-get -o Acquire::Retries=3 install -y ca-certificates curl git openssh-server qemu-guest-agent
 systemctl start qemu-guest-agent.service
+systemctl enable --now ssh.service
+systemctl reload ssh.service
 
 checkout="$(mktemp -d)"
 trap 'status=$?; rm -rf -- "$checkout"; printf "%s\n" "$status" > "$state/exit-code.tmp"; mv "$state/exit-code.tmp" "$state/exit-code"' EXIT
@@ -326,7 +328,7 @@ fi
 [[ $EUID == 0 ]] || fail "Run this script as root on the Proxmox VE host."
 [[ -t 0 && -t 1 ]] || fail "Open an interactive Proxmox VE shell (use SSH with a TTY if remote)."
 [[ "$(uname -m)" == x86_64 ]] || fail "This wizard requires an amd64 Proxmox host."
-for command in qm pvesh pvesm python3 curl genisoimage flock perl; do
+for command in qm pvesh pvesm python3 curl genisoimage flock perl openssl; do
   command -v "$command" >/dev/null || fail "Required command not found: ${command}"
 done
 python3 -c 'import curses' || fail "The standard Python curses module is required for the installer screens."
@@ -542,6 +544,8 @@ while :; do
         "Network: ${bridge} — ${network_note}" \
         "Panel port: ${port}    Cloud-init media: ${iso_storage}" \
         "Guest source: branch ${branch}" \
+        "Proxmox console: automatic root login" \
+        "Guest SSH: root on port 22; password shown after setup" \
         "" "Select OK to create and start the VM."
       ask confirm 'Confirm VM creation' "$summary" '' || continue
       memory=$((memory_gib * 1024))
@@ -566,6 +570,8 @@ stage='preparing cloud-init'
 work_dir="$(mktemp -d)"
 seed_dir="$work_dir/seed"
 mkdir -- "$seed_dir"
+root_password="$(openssl rand -base64 6)"
+root_password_hash="$(openssl passwd -6 -stdin <<< "$root_password")"
 mac_bytes="${seed_id//-/}"
 mac="02:${mac_bytes:0:2}:${mac_bytes:2:2}:${mac_bytes:4:2}:${mac_bytes:6:2}:${mac_bytes:8:2}"
 nic="virtio=${mac},bridge=${bridge}"
@@ -590,8 +596,8 @@ fi
 {
   cat <<'CLOUD_CONFIG'
 #cloud-config
-disable_root: true
-ssh_pwauth: false
+disable_root: false
+ssh_pwauth: true
 users:
   - name: debian
     groups: [sudo]
@@ -602,21 +608,40 @@ CLOUD_CONFIG
     printf '    ssh_authorized_keys:\n      - '
     perl -MJSON::PP -e 'print encode_json($ARGV[0]), "\n";' -- "$guest_ssh_key"
   fi
+  printf 'chpasswd:\n  expire: false\n  users:\n    - name: root\n      type: hash\n      password: "%s"\n' "$root_password_hash"
   cat <<'CLOUD_CONFIG'
 write_files:
+  - path: /etc/ssh/sshd_config.d/00-asa-vm.conf
+    permissions: '0644'
+    content: |
+      Port 22
+      PermitRootLogin yes
+      PasswordAuthentication yes
+  - path: /etc/systemd/system/serial-getty@ttyS0.service.d/asa-console.conf
+    permissions: '0644'
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin root --noreset --noclear --keep-baud 115200,57600,38400,9600 - ${TERM}
   - path: /var/lib/asa-bootstrap/install-role.sh
     permissions: '0700'
     content: |
 CLOUD_CONFIG
   write_guest_bootstrap | sed 's/^/      /'
-  printf 'runcmd:\n  - [/bin/bash, /var/lib/asa-bootstrap/install-role.sh]\n'
+  cat <<'CLOUD_CONFIG'
+runcmd:
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, 'serial-getty@ttyS0.service']
+  - [systemctl, restart, 'serial-getty@ttyS0.service']
+  - [/bin/bash, /var/lib/asa-bootstrap/install-role.sh]
+CLOUD_CONFIG
 } > "$seed_dir/user-data"
 genisoimage -quiet -output "$work_dir/seed.iso" -volid cidata -joliet -rock "$seed_dir"
 
 iso_inventory="$(storage_inventory iso)"
 awk -F '\t' -v store="$iso_storage" '$1 == store {found = 1} END {exit !found}' <<< "$iso_inventory" ||
   fail "ISO storage ${iso_storage} is no longer active."
-install -m 0644 -- "$work_dir/seed.iso" "$seed_path"
+install -m 0600 -- "$work_dir/seed.iso" "$seed_path"
 
 inventory="$(storage_inventory images)"
 available="$(awk -F '\t' -v store="$storage" '$1 == store {print $3}' <<< "$inventory")"
@@ -657,6 +682,8 @@ fi
 addresses="$(guest_output /bin/hostname -I || true)"
 printf '\n%s is ready in VM %s on web port %s.\n' "$role" "$vmid" "$port"
 printf 'Guest addresses: %s\n' "${addresses:-see the VM summary in Proxmox}"
+printf 'Open the Proxmox VM console for a root shell.\n'
+printf 'Guest SSH: root on port 22\nRoot password: %s\n' "$root_password"
 if [[ "$role" == node ]]; then
   printf 'Select your map and finish installing ARK from the Node panel.\n'
 fi

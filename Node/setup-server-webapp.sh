@@ -15,6 +15,7 @@ SECTION_COLOR='\033[38;5;141m'
 GIT_COLOR='\033[38;5;45m'
 DOTNET_COLOR='\033[38;5;39m'
 VERBOSE=0
+REPAIR_CLUSTER=0
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_ROOT="$(dirname -- "${SCRIPT_DIR}")"
 
@@ -100,6 +101,10 @@ while (($# > 0)); do
       VERBOSE=1
       shift
       ;;
+    --repair-cluster)
+      REPAIR_CLUSTER=1
+      shift
+      ;;
     *)
       log_error "Unknown argument: $1"
       exit 1
@@ -146,29 +151,85 @@ SYSTEMD_GAME_SERVICE_FILE="/etc/systemd/system/asa.service"
 VPN_DIR="${BASE_DIR}/vpn"
 NFS_DIR="${BASE_DIR}/nfs"
 BACKUP_DIR="${BASE_DIR}/backup"
-CLUSTER_CLIENT_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/prepare-cluster-client.sh"
-CLUSTER_CLIENT_PREP_SCRIPT_PATH="${NFS_DIR}/prepare-cluster-client.sh"
-CLUSTER_CLIENT_APPLY_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/apply-nfs-client-config.sh"
-CLUSTER_CLIENT_APPLY_SCRIPT_PATH="${NFS_DIR}/apply-nfs-client-config.sh"
-CLUSTER_MOUNT_RETRY_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/mount-cluster-share.sh"
-CLUSTER_MOUNT_RETRY_SCRIPT_PATH="${NFS_DIR}/mount-cluster-share.sh"
-CLUSTER_MOUNT_RETRY_SERVICE_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/asa-cluster-mount.service"
-CLUSTER_MOUNT_RETRY_SERVICE_PATH="/etc/systemd/system/asa-cluster-mount.service"
-CLUSTER_MOUNT_RETRY_TIMER_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Cluster/asa-cluster-mount.timer"
-CLUSTER_MOUNT_RETRY_TIMER_PATH="/etc/systemd/system/asa-cluster-mount.timer"
-CLUSTER_MOUNT_UNIT="$(systemd-escape --path --suffix=mount "${BASE_DIR}/cluster")"
+CLUSTER_TEMPLATES="${SCRIPT_DIR}/server_node/Templates/Cluster"
+CLUSTER_HELPER_DIR="/usr/local/lib/asa-server-manager/node/cluster"
+CLUSTER_CLIENT_PREP_SCRIPT_PATH="${CLUSTER_HELPER_DIR}/prepare-cluster-client.sh"
+CLUSTER_CLIENT_APPLY_SCRIPT_PATH="${CLUSTER_HELPER_DIR}/apply-nfs-client-config.sh"
 ZIP_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Backup/prepare-zip-tools.sh"
 ZIP_TOOLS_PREP_SCRIPT_PATH="${BACKUP_DIR}/prepare-zip-tools.sh"
 TAR_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH="Node/server_node/Templates/Backup/prepare-tar-tools.sh"
 TAR_TOOLS_PREP_SCRIPT_PATH="${BACKUP_DIR}/prepare-tar-tools.sh"
-WIREGUARD_DIR="/etc/wireguard"
-WIREGUARD_CONFIG_LINK_PATH="${WIREGUARD_DIR}/wg0.conf"
 SYSTEM_PACKAGES_FILE="${SCRIPT_DIR}/requirements/system-packages.txt"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 
 if [ "${EUID}" -ne 0 ]; then
   log_error "This script must be run as root."
   exit 1
+fi
+
+configure_cluster_integration() (
+  mount_unit="$(systemd-escape --path --suffix=mount "${BASE_DIR}/cluster")"
+  # sudoers parsing and command argument matching each consume one level of escaping.
+  sudoers_mount_unit="${mount_unit//\\/\\\\\\\\}"
+  install -d -m 0755 -- "${CLUSTER_HELPER_DIR}"
+  install -m 0755 -- "${CLUSTER_TEMPLATES}"/{prepare-cluster-client,apply-nfs-client-config,mount-cluster-share}.sh \
+    "${CLUSTER_HELPER_DIR}/"
+  install -m 0644 -- "${CLUSTER_TEMPLATES}"/asa-cluster-mount.{service,timer} /etc/systemd/system/
+
+  local_policy="$(mktemp /etc/sudoers.d/.asa-node.XXXXXXXX)"
+  trap 'rm -f -- "$local_policy"' EXIT
+  cat <<EOF > "$local_policy"
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl show asa --property=ActiveState --property=SubState --property=Result --property=UnitFileState --property=ActiveEnterTimestamp
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl status asa --no-pager --full
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u asa -n 80 --no-pager
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u ${SERVICE_NAME} -n 80 --no-pager
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop --no-block asa
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart --no-block asa
+${USER_NAME} ALL=(root) NOPASSWD: ${CLUSTER_CLIENT_PREP_SCRIPT_PATH} "", ${CLUSTER_CLIENT_PREP_SCRIPT_PATH} --link-wireguard
+${USER_NAME} ALL=(root) NOPASSWD: ${CLUSTER_CLIENT_APPLY_SCRIPT_PATH} ""
+${USER_NAME} ALL=(root) NOPASSWD: ${ZIP_TOOLS_PREP_SCRIPT_PATH}
+${USER_NAME} ALL=(root) NOPASSWD: ${TAR_TOOLS_PREP_SCRIPT_PATH}
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable asa-cluster-mount.timer
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa-cluster-mount.timer
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart asa-cluster-mount.timer
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa-cluster-mount.service
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable wg-quick@wg0
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start wg-quick@wg0
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart wg-quick@wg0
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop wg-quick@wg0
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u wg-quick@wg0 -n 80 --no-pager
+${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u asa-cluster-mount.service -u ${sudoers_mount_unit} -n 80 --no-pager
+EOF
+  chmod 0440 "$local_policy"
+  run_quiet visudo -cf "$local_policy"
+  mv -fT -- "$local_policy" "$SUDOERS_FILE"
+
+  sudo -n -l -U "$USER_NAME" "$CLUSTER_CLIENT_APPLY_SCRIPT_PATH" >/dev/null
+  sudo -n -l -U "$USER_NAME" /usr/bin/journalctl -u asa-cluster-mount.service -u "$mount_unit" -n 80 --no-pager >/dev/null
+
+  "${CLUSTER_CLIENT_APPLY_SCRIPT_PATH}" --refresh-existing
+  if [[ ! -s "${NFS_DIR}/client.mount.conf" || ! -s /etc/wireguard/wg0.conf ]]; then
+    if systemctl is-enabled --quiet asa-cluster-mount.timer || systemctl is-active --quiet asa-cluster-mount.timer; then
+      systemctl disable --now asa-cluster-mount.timer
+    fi
+  fi
+  systemctl daemon-reload
+)
+
+if ((REPAIR_CLUSTER)); then
+  if [[ ! -f "$SERVICE_FILE" ]] || ! id -u "$USER_NAME" >/dev/null 2>&1; then
+    log_error "The Node panel must be installed before repairing cluster integration."
+    exit 1
+  fi
+  configure_cluster_integration
+  log_ok "Refreshed the Node cluster helpers, systemd units, and sudo policy."
+  exit 0
 fi
 
 if [ -d "${REPO_DIR}/.git" ] &&
@@ -239,7 +300,6 @@ mkdir -p \
   "${BASE_DIR}/steam" \
   "${BASE_DIR}/vpn" \
   "${NFS_DIR}" \
-  "${WIREGUARD_DIR}" \
   "${GAME_SERVICE_DIR}" \
   "${WEBAPP_ROOT}" \
   "${PUBLISH_DIR}"
@@ -253,38 +313,6 @@ if [ ! -f "${APP_DB_PATH}" ] && [ -f "${LEGACY_DB_PATH}" ]; then
   chown "${USER_NAME}:${GROUP_NAME}" "${APP_DB_PATH}"
   log_ok "Migrated existing app DB to ${APP_DB_PATH}."
 fi
-
-cat <<EOF > "${SUDOERS_FILE}"
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl show asa --property=ActiveState --property=SubState --property=Result --property=UnitFileState --property=ActiveEnterTimestamp
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl status asa --no-pager --full
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u asa -n 80 --no-pager
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u ${SERVICE_NAME} -n 80 --no-pager
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop --no-block asa
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart --no-block asa
-${USER_NAME} ALL=(root) NOPASSWD: ${CLUSTER_CLIENT_PREP_SCRIPT_PATH}
-${USER_NAME} ALL=(root) NOPASSWD: ${CLUSTER_CLIENT_APPLY_SCRIPT_PATH}
-${USER_NAME} ALL=(root) NOPASSWD: ${ZIP_TOOLS_PREP_SCRIPT_PATH}
-${USER_NAME} ALL=(root) NOPASSWD: ${TAR_TOOLS_PREP_SCRIPT_PATH}
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable asa-cluster-mount.timer
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa-cluster-mount.timer
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart asa-cluster-mount.timer
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start asa-cluster-mount.service
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl enable wg-quick@wg0
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl start wg-quick@wg0
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl restart wg-quick@wg0
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/systemctl stop wg-quick@wg0
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u wg-quick@wg0 -n 80 --no-pager
-${USER_NAME} ALL=(root) NOPASSWD: /usr/bin/journalctl -u ${CLUSTER_MOUNT_UNIT//\\/\\\\} -n 80 --no-pager
-EOF
-chmod 0440 "${SUDOERS_FILE}"
-run_quiet visudo -cf "${SUDOERS_FILE}"
-log_ok "Granted ${USER_NAME} access to query systemd, read asa and WireGuard logs, manage asa, run the cluster client scripts, prepare backup tools per format, update /etc/fstab through the apply script, and control wg-quick@wg0."
 
 if [ ! -x "${DOTNET_BIN}" ] || ! "${DOTNET_BIN}" --list-sdks 2>/dev/null | grep -q "^${DOTNET_VERSION}\\."; then
   log_dotnet "Installing latest .NET SDK ${DOTNET_VERSION}..."
@@ -345,36 +373,6 @@ if [ ! -f "${GAME_SERVICE_FILE}" ] && [ -f "${REPO_DIR}/${GAME_SERVICE_TEMPLATE_
   cp "${REPO_DIR}/${GAME_SERVICE_TEMPLATE_RELATIVE_PATH}" "${GAME_SERVICE_FILE}"
 fi
 
-if [ -f "${REPO_DIR}/${CLUSTER_CLIENT_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH}" ]; then
-  cp "${REPO_DIR}/${CLUSTER_CLIENT_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH}" "${CLUSTER_CLIENT_PREP_SCRIPT_PATH}"
-  chown root:root "${CLUSTER_CLIENT_PREP_SCRIPT_PATH}"
-  chmod 0755 "${NFS_DIR}" "${CLUSTER_CLIENT_PREP_SCRIPT_PATH}"
-fi
-
-if [ -f "${REPO_DIR}/${CLUSTER_CLIENT_APPLY_SCRIPT_TEMPLATE_RELATIVE_PATH}" ]; then
-  cp "${REPO_DIR}/${CLUSTER_CLIENT_APPLY_SCRIPT_TEMPLATE_RELATIVE_PATH}" "${CLUSTER_CLIENT_APPLY_SCRIPT_PATH}"
-  chown root:root "${CLUSTER_CLIENT_APPLY_SCRIPT_PATH}"
-  chmod 0755 "${NFS_DIR}" "${CLUSTER_CLIENT_APPLY_SCRIPT_PATH}"
-fi
-
-if [ -f "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_SCRIPT_TEMPLATE_RELATIVE_PATH}" ]; then
-  cp "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_SCRIPT_TEMPLATE_RELATIVE_PATH}" "${CLUSTER_MOUNT_RETRY_SCRIPT_PATH}"
-  chown root:root "${CLUSTER_MOUNT_RETRY_SCRIPT_PATH}"
-  chmod 0755 "${NFS_DIR}" "${CLUSTER_MOUNT_RETRY_SCRIPT_PATH}"
-fi
-
-if [ -f "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_SERVICE_TEMPLATE_RELATIVE_PATH}" ]; then
-  cp "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_SERVICE_TEMPLATE_RELATIVE_PATH}" "${CLUSTER_MOUNT_RETRY_SERVICE_PATH}"
-  chown root:root "${CLUSTER_MOUNT_RETRY_SERVICE_PATH}"
-  chmod 0644 "${CLUSTER_MOUNT_RETRY_SERVICE_PATH}"
-fi
-
-if [ -f "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_TIMER_TEMPLATE_RELATIVE_PATH}" ]; then
-  cp "${REPO_DIR}/${CLUSTER_MOUNT_RETRY_TIMER_TEMPLATE_RELATIVE_PATH}" "${CLUSTER_MOUNT_RETRY_TIMER_PATH}"
-  chown root:root "${CLUSTER_MOUNT_RETRY_TIMER_PATH}"
-  chmod 0644 "${CLUSTER_MOUNT_RETRY_TIMER_PATH}"
-fi
-
 if [ -f "${REPO_DIR}/${ZIP_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH}" ]; then
   cp "${REPO_DIR}/${ZIP_TOOLS_PREP_SCRIPT_TEMPLATE_RELATIVE_PATH}" "${ZIP_TOOLS_PREP_SCRIPT_PATH}"
   chown root:root "${ZIP_TOOLS_PREP_SCRIPT_PATH}"
@@ -389,8 +387,6 @@ fi
 
 chown "${USER_NAME}:${GROUP_NAME}" "${VPN_DIR}" "${NFS_DIR}" "${BACKUP_DIR}"
 
-ln -sfn "${VPN_DIR}/wg0.conf" "${WIREGUARD_CONFIG_LINK_PATH}"
-
 chown -R "${USER_NAME}:${GROUP_NAME}" "${WEBAPP_ROOT}"
 chown -R "${USER_NAME}:${GROUP_NAME}" "${GAME_SERVICE_DIR}"
 log_ok "Published web app to ${PUBLISH_DIR}."
@@ -400,8 +396,7 @@ bash "${SOURCE_ROOT}/update.sh" --install node "${REPO_URL}" "${REPO_BRANCH}" "$
 log_ok "Installed ${UPDATE_LINK_PATH} and ${SHORT_UPDATE_LINK_PATH} updater commands."
 
 run_quiet ln -sfn "${GAME_SERVICE_FILE}" "${SYSTEMD_GAME_SERVICE_FILE}"
-run_quiet systemctl daemon-reload
-run_quiet systemctl enable --now asa-cluster-mount.timer
+configure_cluster_integration
 log_ok "Linked ${SYSTEMD_GAME_SERVICE_FILE} to ${GAME_SERVICE_FILE}."
 log_info "The game server service asa.service is prepared only. It is not enabled or started automatically."
 # Needs to do that so we can make our user able to run and change it

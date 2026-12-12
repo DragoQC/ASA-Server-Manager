@@ -13,3 +13,4 @@ zlib1g
 libc6-i386
 lib32gcc-s1
 lib32stdc++6
+libvulkan1

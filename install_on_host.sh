@@ -233,9 +233,6 @@ cleanup() {
       printf 'Check the VM console and %s inside the guest.\n' "$GUEST_LOG" >&2
     fi
   else
-    if [[ -n "${seed_path:-}" ]]; then
-      rm -f -- "$seed_path"
-    fi
     printf '\nProvisioning stopped during %s. No VM was created.\n' "$stage" >&2
   fi
 }
@@ -277,6 +274,23 @@ cache_image() (
   mv -f -- "$download_dir/checksum" "$checksum"
   printf '%s\n' "$image"
 )
+
+prepare_guest_image() {
+  local base_image="$1" guest_image="$2" seed_dir="$3"
+  local guest_seed="/var/lib/cloud/seed/nocloud"
+  local args=(
+    --no-network --format qcow2 -a "$guest_image"
+    --mkdir "$guest_seed" --chmod "0700:$guest_seed"
+    --upload "$seed_dir/meta-data:$guest_seed/meta-data"
+    --upload "$seed_dir/user-data:$guest_seed/user-data"
+  )
+  if [[ -f "$seed_dir/network-config" ]]; then
+    args+=(--upload "$seed_dir/network-config:$guest_seed/network-config")
+  fi
+
+  cp --reflink=auto --sparse=always -- "$base_image" "$guest_image"
+  virt-customize "${args[@]}"
+}
 
 write_guest_bootstrap() {
   printf 'repo_url=%q\nbranch=%q\nrole=%q\nport=%q\n' "$repo_url" "$branch" "$role" "$port"
@@ -328,9 +342,11 @@ fi
 [[ $EUID == 0 ]] || fail "Run this script as root on the Proxmox VE host."
 [[ -t 0 && -t 1 ]] || fail "Open an interactive Proxmox VE shell (use SSH with a TTY if remote)."
 [[ "$(uname -m)" == x86_64 ]] || fail "This wizard requires an amd64 Proxmox host."
-for command in qm pvesh pvesm python3 curl genisoimage flock perl openssl; do
+for command in qm pvesh pvesm python3 curl flock perl openssl; do
   command -v "$command" >/dev/null || fail "Required command not found: ${command}"
 done
+command -v virt-customize >/dev/null ||
+  fail "Install libguestfs-tools on the Proxmox node to prepare the VM disk: apt install libguestfs-tools"
 python3 -c 'import curses' || fail "The standard Python curses module is required for the installer screens."
 pve_node="$(hostname -s)"
 
@@ -529,11 +545,6 @@ while :; do
       fi
       ;;
     confirm)
-      iso_inventory="$(storage_inventory iso)"
-      iso_storage="$(awk -F '\t' 'NR == 1 { first = $1 } $1 == "local" { local_store = $1 }
-        END {print local_store ? local_store : first}' <<< "$iso_inventory")"
-      [[ -n "$iso_storage" ]] || fail "Enable ISO content on a Proxmox storage for the guest's cloud-init media."
-
       network_note=DHCP
       [[ "$network_mode" != static ]] || network_note="${cidr}, gateway ${gateway}, DNS ${dns}"
       ((vlan == 0)) || network_note+="; VLAN ${vlan}"
@@ -542,7 +553,7 @@ while :; do
         "Debian 13    ${cores} vCPU    ${memory_gib} GiB RAM" \
         "Disk: ${disk} GiB on ${storage} (${recommended} GiB recommended)" \
         "Network: ${bridge} — ${network_note}" \
-        "Panel port: ${port}    Cloud-init media: ${iso_storage}" \
+        "Panel port: ${port}" \
         "Guest source: branch ${branch}" \
         "Proxmox console: automatic root login" \
         "Guest SSH: root on port 22; password shown after setup" \
@@ -554,22 +565,24 @@ while :; do
   esac
 done
 
-stage='locating ISO storage'
+stage='preparing the Debian image'
 trap cleanup EXIT
 iso_inventory="$(storage_inventory iso)"
-awk -F '\t' -v store="$iso_storage" '$1 == store {found = 1} END {exit !found}' <<< "$iso_inventory" ||
-  fail "ISO storage ${iso_storage} is no longer active."
-seed_id="$(cat /proc/sys/kernel/random/uuid)"
-seed_volume="${iso_storage}:iso/asa-${vmid}-${seed_id}.iso"
-seed_path="$(pvesm path "$seed_volume")"
+iso_storage="$(awk -F '\t' 'NR == 1 { first = $1 } $1 == "local" { local_store = $1 }
+  END {print local_store ? local_store : first}' <<< "$iso_inventory")"
+image_dir=/var/cache/asa-server-manager
+if [[ -n "$iso_storage" ]]; then
+  # Resolve the ISO directory for the reusable qcow2 without creating an ISO.
+  example_volume_path="$(pvesm path "${iso_storage}:iso/asa-cache.iso")"
+  image_dir="$(dirname -- "$example_volume_path")"
+fi
+image="$(cache_image "$image_dir")"
 
-stage='preparing the Debian image'
-image="$(cache_image "$(dirname -- "$seed_path")")"
-
-stage='preparing cloud-init'
+stage='preparing the guest disk'
 work_dir="$(mktemp -d)"
 seed_dir="$work_dir/seed"
 mkdir -- "$seed_dir"
+seed_id="$(cat /proc/sys/kernel/random/uuid)"
 root_password="$(openssl rand -base64 6)"
 root_password_hash="$(openssl passwd -6 -stdin <<< "$root_password")"
 mac_bytes="${seed_id//-/}"
@@ -636,12 +649,8 @@ runcmd:
   - [/bin/bash, /var/lib/asa-bootstrap/install-role.sh]
 CLOUD_CONFIG
 } > "$seed_dir/user-data"
-genisoimage -quiet -output "$work_dir/seed.iso" -volid cidata -joliet -rock "$seed_dir"
-
-iso_inventory="$(storage_inventory iso)"
-awk -F '\t' -v store="$iso_storage" '$1 == store {found = 1} END {exit !found}' <<< "$iso_inventory" ||
-  fail "ISO storage ${iso_storage} is no longer active."
-install -m 0600 -- "$work_dir/seed.iso" "$seed_path"
+guest_image="$work_dir/$IMAGE_NAME"
+prepare_guest_image "$image" "$guest_image" "$seed_dir"
 
 inventory="$(storage_inventory images)"
 available="$(awk -F '\t' -v store="$storage" '$1 == store {print $3}' <<< "$inventory")"
@@ -657,9 +666,9 @@ if ! qm create "$vmid" --name "$vm_name" --ostype l26 --cpu host --cores "$cores
 fi
 created_vm=1
 stage='importing the Debian disk'
-qm set "$vmid" --scsi0 "${storage}:0,import-from=${image}"
+qm set "$vmid" --scsi0 "${storage}:0,import-from=${guest_image}"
 qm disk resize "$vmid" scsi0 "${disk}G"
-qm set "$vmid" --boot order=scsi0 --ide2 "${seed_volume},media=cdrom"
+qm set "$vmid" --boot order=scsi0
 
 stage="installing ${role} inside the guest"
 printf 'Starting VM %s. Waiting for Debian and the %s installer (up to 20 minutes).\n' "$vmid" "$role"

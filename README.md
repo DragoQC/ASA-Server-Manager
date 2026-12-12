@@ -35,9 +35,9 @@ The wizard asks for Node or Controller, then shows how much space is free on eac
 
 Press **Enter** to accept a choice, or press **Tab** to move between **OK**, **Back**, and **Cancel**. Back keeps your entries. On the final review screen, select **OK** to create the VM.
 
-After you confirm, it checks the `local` ISO storage (or another active ISO storage if `local` is unavailable) for the Debian 13 cloud image, `debian-13-genericcloud-amd64.qcow2`. If needed, it downloads and verifies the image and caches it in `.asa-server-manager` in the same ISO directory. The wizard then creates the VM and runs the selected installer inside it. Select your map and finish the ARK game setup in the Node panel.
+After you confirm, the wizard reuses the verified Debian 13 disk image, `debian-13-genericcloud-amd64.qcow2`. It prefers the `local` ISO storage for the cache, then another active ISO storage, then `/var/cache/asa-server-manager` if none is available. It adds the first-boot configuration to a temporary copy of the disk and imports that disk into the VM. No per-VM ISO or CD drive is needed. Select your map and finish the ARK game setup in the Node panel.
 
-The Proxmox host does not need Git. The Debian VM needs internet access and installs Git inside the guest to download and update ASA Server Manager.
+The host needs `virt-customize` (`apt install libguestfs-tools`) to prepare the disk. The Debian VM needs internet access and installs Git inside the guest to download and update ASA Server Manager.
 
 The Proxmox VM console opens a root shell automatically. To connect directly to the VM over SSH on port 22, use `root` and the eight-character password printed in the Proxmox shell at the end of setup. To also give the `debian` user key-based SSH access, set `ASA_SSH_PUBLIC_KEY_FILE` before running the wizard. If setup fails, the VM is kept and the installer log is at `/var/log/asa-provision.log` in the guest.
 
